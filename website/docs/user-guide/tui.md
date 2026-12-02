@@ -45,11 +45,12 @@ The TUI is the default interactive interface. To set the preference explicitly i
 ```yaml
 display:
   interface: tui   # "tui" (default) or "cli"
+  tui_native: true # false uses the alternate-screen TUI
 ```
 
 With `display.interface: tui`, a bare `hermes` (and `hermes chat`) launches the TUI. Explicit flags always win — run `hermes --cli` to drop back to the classic REPL for a single invocation, or `hermes --tui` / `HERMES_TUI=1` to force the TUI when the config default is `cli`.
 
-The TUI is the shipped interactive default, with compact display and the `mono` skin. Existing explicit display preferences are preserved. Anything documented in [CLI Interface](cli.md) — slash commands, quick commands, skill preloading, personalities, multi-line input, interrupts — works in the TUI identically.
+The fork defaults to the native TUI, which uses your terminal's own scrollback, with compact display and the `mono` skin. Existing explicit display preferences are preserved. Set `display.tui_native: false` to keep the alternate-screen TUI, or use `hermes --tui-native` to force native mode for one launch. Anything documented in [CLI Interface](cli.md) — slash commands, quick commands, skill preloading, personalities, multi-line input, interrupts — works in the TUI identically.
 
 ## Why the TUI
 
@@ -58,7 +59,7 @@ The TUI is the shipped interactive default, with compact display and the `mono` 
 - **Rich overlays** — model picker, session picker, approval and clarification prompts all render as modal panels rather than inline flows.
 - **Live session panel** — tools and skills fill in progressively as they initialize.
 - **Mouse-friendly selection** — drag to highlight with a uniform background instead of SGR inverse. Copy with your terminal's normal copy gesture.
-- **Alternate-screen rendering** — differential updates mean no flicker when streaming, no scrollback clutter after you quit.
+- **Terminal scrollback by default** — native mode keeps the transcript in the terminal's primary buffer. Alternate-screen mode keeps it separate from terminal scrollback.
 - **Composer affordances** — inline paste-collapse for long snippets, `Cmd+V` / `Ctrl+V` text paste with clipboard-image fallback, bracketed-paste safety, and image/file-path attachment normalization.
 
 Same [skins](features/skins.md) and [personalities](features/personality.md) apply. Switch mid-session with `/skin ares`, `/personality pirate`, and the UI repaints live. See [Skins & Themes](features/skins.md) for the full list of customizable keys and which ones apply to classic vs TUI — the TUI honors the banner palette, UI colors, prompt glyph/color, session display, completion menu, selection bg, `tool_prefix`, and `help_header`.

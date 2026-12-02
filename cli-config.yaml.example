@@ -2002,6 +2002,8 @@ delegation:
 display:
   # Default interactive interface. --cli / --tui override it; pipes stay on the CLI.
   interface: tui
+  # Use the terminal's own scrollback. Set false for the alternate-screen TUI.
+  tui_native: true
 
   # Use compact banner mode (hides the ASCII-art banner, shows a single line).
   #   true:  Compact single-line banner (default)

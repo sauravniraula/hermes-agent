@@ -5,6 +5,7 @@ import sys
 
 import pytest
 from hermes_cli import main_tui_launch, session_worktree
+from hermes_cli.config import atomic_config_write
 
 
 def _args(**overrides):
@@ -98,6 +99,27 @@ def test_launch_tui_exports_model_provider_and_toolsets(monkeypatch, main_mod):
     assert active_path_during_call == active_path
     assert not active_path.exists()
     assert env["NODE_ENV"] == "production"
+
+
+@pytest.mark.parametrize(
+    ("configured", "native_flag", "expected"),
+    [(None, None, "1"), (False, None, "0"), (True, None, "1"), (False, True, "1")],
+)
+def test_launch_tui_defaults_to_native_and_honors_opt_out(monkeypatch, tmp_path, configured, native_flag, expected):
+    monkeypatch.setenv("HERMES_HOME", str(tmp_path))
+    monkeypatch.setenv("HERMES_PYTHON", sys.executable)
+    if configured is not None:
+        atomic_config_write(tmp_path / "config.yaml", {"display": {"tui_native": configured}})
+
+    captured = {}
+    monkeypatch.setattr(main_tui_launch, "_make_tui_argv", lambda *args: (["node", "dist/entry.js"], tmp_path))
+    monkeypatch.setattr(main_tui_launch, "_run_tui", lambda argv, cwd, env, notices: captured.update(env) or 1)
+
+    with pytest.raises(SystemExit) as exc:
+        main_tui_launch._launch_tui(native_mode=native_flag)
+
+    assert exc.value.code == 1
+    assert captured["HERMES_TUI_NATIVE"] == expected
 
 
 def test_launch_tui_prefers_launch_cwd_over_inherited_hermes_cwd(monkeypatch, main_mod, tmp_path):
