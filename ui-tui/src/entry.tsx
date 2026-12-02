@@ -32,7 +32,7 @@ if (!process.stdin.isTTY) {
 
 // Start from a clean slate. If a previous TUI crashed or was kill -9'd, the
 // terminal tab can still have mouse/focus/paste modes enabled.
-resetTerminalModes()
+resetTerminalModes(process.stdout, { restoreAlternateCursor: false })
 
 // Cache OSC 7577 token/owner metadata and strip it from process.env before spawning gateway/child procs.
 consumeProgramResumeEnv()

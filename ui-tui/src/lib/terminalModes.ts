@@ -1,5 +1,8 @@
 import { writeSync } from 'node:fs'
 
+const EXIT_ALTERNATE_SCREEN_AND_RESTORE_CURSOR = '\x1b[?1049l'
+const EXIT_ALTERNATE_SCREEN = '\x1b[?1047l'
+
 export const TERMINAL_MODE_RESET =
   "\x1b[0'z" + // DEC locator reporting
   "\x1b[0'{" + // selectable locator events
@@ -15,7 +18,7 @@ export const TERMINAL_MODE_RESET =
   '\x1b[?9l' + // X10 mouse
   '\x1b[?1004l' + // focus events
   '\x1b[?2004l' + // bracketed paste
-  '\x1b[?1049l' + // alternate screen
+  EXIT_ALTERNATE_SCREEN_AND_RESTORE_CURSOR +
   '\x1b[<u' + // kitty keyboard
   '\x1b[>4m' + // modifyOtherKeys
   '\x1b[0m' + // attributes
@@ -88,14 +91,22 @@ const background = defaultColorSlot(11)
 export const setTerminalForeground = foreground.set
 export const setTerminalBackground = background.set
 
-export function resetTerminalModes(stream: ResettableStream = process.stdout): boolean {
+export function resetTerminalModes(
+  stream: ResettableStream = process.stdout,
+  { restoreAlternateCursor = true } = {}
+): boolean {
   if (!stream.isTTY) {
     return false
   }
 
-  // Append default-color restores only for what we painted, so a normal
-  // session never resets a terminal it didn't touch.
-  const reset = TERMINAL_MODE_RESET + foreground.restoreSeq() + background.restoreSeq()
+  // At startup we don't own the saved cursor. Some terminals restore it on
+  // DECRST 1049 even in the primary buffer, moving the first paint into shell history.
+  const modes = restoreAlternateCursor
+    ? TERMINAL_MODE_RESET
+    : TERMINAL_MODE_RESET.replace(EXIT_ALTERNATE_SCREEN_AND_RESTORE_CURSOR, EXIT_ALTERNATE_SCREEN)
+
+  // Restore only the default colors we actually painted.
+  const reset = modes + foreground.restoreSeq() + background.restoreSeq()
   const fd = typeof stream.fd === 'number' ? stream.fd : stream === process.stdout ? 1 : undefined
 
   if (fd !== undefined) {

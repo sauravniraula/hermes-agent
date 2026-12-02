@@ -28,6 +28,17 @@ describe('terminal mode reset', () => {
     expect(write).toHaveBeenCalledWith(TERMINAL_MODE_RESET)
   })
 
+  it('leaves a stale alternate screen at startup without restoring an old cursor over shell output', () => {
+    const write = vi.fn()
+    const stream = { isTTY: true, write }
+
+    expect(resetTerminalModes(stream, { restoreAlternateCursor: false })).toBe(true)
+    expect(write).toHaveBeenCalledTimes(1)
+    const written = write.mock.calls[0]?.[0] as string
+    expect(written).toContain('\x1b[?1047l')
+    expect(written).not.toContain('\x1b[?1049l')
+  })
+
   it('skips non-TTY streams', () => {
     const write = vi.fn()
 
@@ -52,6 +63,8 @@ describe('terminal mode reset', () => {
 
     expect(write).toHaveBeenCalledTimes(1)
     const written = write.mock.calls[0]?.[0] as string
+
+    expect(written).toContain('\x1b[?1049l')
 
     for (const mode of ['\x1b[?1006l', '\x1b[?1003l', '\x1b[?1002l', '\x1b[?1000l']) {
       expect(written).toContain(mode)
