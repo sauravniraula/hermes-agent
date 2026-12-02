@@ -183,7 +183,9 @@ const commitTheme = (theme: Theme) => {
 
   writeBootTheme(theme, process.env.HERMES_TUI_BACKGROUND, pin === 'light' || pin === 'dark' ? pin : undefined)
 
-  if (changed) {
+  // Before the welcome panel there are no themed cells to recover. A
+  // delayed erase here can archive the first ready frame in native scrollback.
+  if (changed && getUiState().info) {
     setTimeout(() => forceRedraw(process.stdout), 40).unref?.()
   }
 }
