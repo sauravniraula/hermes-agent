@@ -16,6 +16,7 @@ from typing import Dict, List, Any, Set, Optional, Tuple
 
 from hermes_cli.config import get_env_value
 from hermes_cli.platforms import PLATFORMS as _PLATFORMS_REGISTRY
+from hermes_cli.toolset_policy import profile_enabled_toolsets, resolve_profile_toolsets, restrict_profile_tool_names
 from hermes_cli.toolset_scope import (
     _TOOLSET_PLATFORM_RESTRICTIONS, toolset_allowed_for_platform as _toolset_allowed_for_platform)
 from hermes_cli.toolset_validation import parse_platform_toolsets_value
@@ -632,7 +633,7 @@ def _select_tool_names(enabled_toolsets: Optional[list[str]], disabled_toolsets:
     # disabled toolset are strictly stripped out. See issue #17309.
     if disabled_toolsets:
         _apply_toolset_selection(tools, disabled_toolsets, quiet_mode, disable=True)
-    return tools
+    return restrict_profile_tool_names(tools)
 
 
 # --- Platform resolver: which toolsets a platform gets -------------------------------------------
@@ -927,14 +928,27 @@ def _coerce_platform_toolsets_value(value, platform: str):
 
 def _get_platform_tools(config: dict, platform: str, *, include_default_mcp_servers: bool = True) -> set[str]:
     """Resolve which individual toolset names are enabled for a platform."""
+    selected = profile_enabled_toolsets(config)
+    if selected is not None:
+        return resolve_profile_toolsets(config, platform, selected)
     platform_toolsets = config.get("platform_toolsets") or {}
     toolset_names = _coerce_platform_toolsets_value(platform_toolsets.get(platform), platform)
+    return _resolve_platform_toolsets(
+        config, platform, toolset_names if isinstance(toolset_names, list) else None,
+        include_default_mcp_servers=include_default_mcp_servers,
+    )
+
+
+def _resolve_platform_toolsets(
+    config: dict, platform: str, toolset_names: list | None, *, include_default_mcp_servers: bool,
+) -> set[str]:
+    """Expand a selection, using the platform default only when no list was selected."""
     # An explicitly saved list (even a composite like ``hermes-discord``) is an opt-in to the platform's
     # native default-off toolsets — see _default_off_toolsets.
     # Track whether the user explicitly saved a toolset list for this platform (vs. falling back to the
     # platform default). See #35527.
-    explicitly_configured = isinstance(toolset_names, list)
-    if not explicitly_configured:
+    explicitly_configured = toolset_names is not None
+    if toolset_names is None:
         toolset_names = [_platform_default_toolset(platform)]
     # YAML may parse bare numeric names (``12306:``) as int; normalise so sorted() never mixes types.
     toolset_names = [str(ts) for ts in toolset_names]

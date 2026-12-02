@@ -264,6 +264,7 @@ DEFAULT_CONFIG = {
         # provider or get a last-chance text fallback); "text" = always pre-analyze with
         # vision_analyze and prepend the description. vision_analyze stays a tool regardless.
         "image_input_mode": "auto",
+        "enabled_toolsets": None,  # Profile-wide allowlist; None = platform defaults, [] = no tools.
         "disabled_toolsets": [],
         # Model name (any reasonable spelling) -> effort level; overrides agent.reasoning_effort
         # when the current model matches. Edit in config.yaml (no CLI support: dots in keys).
@@ -801,7 +802,7 @@ DEFAULT_CONFIG = {
     },
 
     "display": {
-        "compact": False,
+        "compact": True,
         "personality": "",
         "resume_display": "full",
         # Recap tuning for /resume and startup resume.
@@ -822,7 +823,7 @@ DEFAULT_CONFIG = {
         "cli_multiline_shortcuts": True,
         # `hermes`/`hermes chat` launches "cli" (prompt_toolkit REPL) | "tui" (Ink); --cli, --tui, HERMES_TUI=1 win.
         # cli_layout = the REPL's look: "modern" (glyph rows, status under the composer) | "classic" (boxed panels).
-        "interface": "cli", "cli_layout": "modern",
+        "interface": "tui", "cli_layout": "modern",
         # Native TUI uses the terminal's primary buffer and scrollback instead of the custom
         # alternate-screen viewport. Flags win: `--native` / `--tui-native` and `--cli`.
         "tui_native": False,
@@ -881,7 +882,7 @@ DEFAULT_CONFIG = {
         # /verbose focus off restores. Never affects what the model sees (focus_view.py).
         "focus_view": False,
         "focus_saved_tool_progress": "all",
-        "skin": "default",
+        "skin": "mono",
         # UI language for static messages (approval prompts, some gateway slash replies); not agent
         # responses/logs/tool outputs. en, zh, ja, de, es, fr, tr, uk; unknown → en.
         "language": "en",
@@ -1394,6 +1395,8 @@ DEFAULT_CONFIG = {
     # Skills — external skill directories shared across tools/agents. Paths are expanded (~, ${VAR})
     # and resolved; read-only — creation goes to ~/.hermes/skills/ unless create_dir redirects it.
     "skills": {
+        "enabled": None,  # Profile-wide allowlist; null = unrestricted, [] = essential skills only.
+        "platform_enabled": {},  # Per-platform allowlists narrow the profile ceiling; disabled wins.
         "external_dirs": [],   # e.g. ["~/.agents/skills", "/shared/team-skills"]
         "index_desc_limit": 60,  # skill-index description chars (60..1024); wider routes better, costs tokens
         # Where skill_manage-created skills go (empty = profile-local dir). When set, new skills land here
@@ -1430,7 +1433,6 @@ DEFAULT_CONFIG = {
         # Audit ledger: every skill mutation appends to ~/.hermes/skills/.curator_ledger.jsonl with
         # before/after hashes (blobs under ~/.hermes/.curator_backups/blobs/); powers `hermes
         # curator ledger` / `rollback <entry-id>`. Never a gate — failures can't block.
-        # See #79686.
         "ledger": True,
         # Size cap for that ledger: once the file grows past this, the next append rewrites it
         # through the unchanged-file dedup and, if still over, drops the oldest entries (0 = keep
@@ -1931,13 +1933,10 @@ DEFAULT_CONFIG = {
     # may include cold, event-triggered built-ins as well as plugin/MCP tools.
     "tools": {
         "tool_search": {
-            # Tiered: tier 0 (no deferred tools) = everything eager; tier 1 = bridge + a
-            # name+description manifest when it fits the budget (degrades to names-only); tier 2
-            # (over budget even names-only, e.g. ~3,300-tool APIs) = bare bridge + a
-            # one-line-per-server summary (name + tool count). "auto"|"on" = activate when at least
-            # one deferred tool exists ("auto" is an alias of "on" today, reserved for a future
-            # budget-gated mode; keep it the default so explicit "on"/"off" pins are unaffected).
-            # "off" = pass-through, no bridge.
+            # "auto"|"on" activates whenever any tool defers; "off" = pass-through, no bridge.
+            # "auto" is currently an alias of "on", reserved for a future budget-gated mode.
+            # The listing degrades from name+description to names-only to per-server summaries
+            # as the budget shrinks; with no deferred tools, everything stays eager (tier 0).
             "enabled": "auto",
             # Listing budget as % of the model's context length; effective budget = min(this % of
             # context, listing_max_tokens). Range 0..100.
@@ -1954,9 +1953,10 @@ DEFAULT_CONFIG = {
             # Absolute cap on the embedded listing in tokens (chars/4), regardless of context size.
             # Range 200..60000.
             "listing_max_tokens": 4000,
-            # Tools replaced by the bridge by default. This list intentionally includes cold,
-            # event-triggered built-ins; an explicit list replaces it wholesale and [] keeps every
-            # tool eager. The runtime fallback in tools/deferral.py derives from this value.
+            "eager_toolsets": None,  # Only these toolsets stay eager; None = legacy, [] = defer all.
+            "defer_toolsets": [],  # Additional whole toolsets to defer; eager_toolsets wins.
+            # Cold, event-triggered built-ins deferred by default; an explicit list replaces these.
+            # [] clears per-tool defaults, not MCP/plugin or whole-toolset deferral.
             "defer": [
                 "computer_use", "session_search", "image_generate",
                 "todo_list", "process_manage", "cronjob_manage", "browser_vault", "text_to_speech", "manage_connections",

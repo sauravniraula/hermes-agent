@@ -7,6 +7,8 @@ import json
 import threading
 from collections import OrderedDict
 from typing import Optional
+
+from hermes_cli.toolset_policy import profile_allows_toolset
 from tools.mcp.common import _core
 
 logger = logging.getLogger("tools.mcp.client")
@@ -484,7 +486,11 @@ def _reinject_post_build_tools(agent, tools_list: list, name_set: set) -> set:
     staged_engine_names: set = set()
     try:
         get_schemas = _schema_getter("context_compressor", "get_tool_schemas")
-        if (enabled is None or "context_engine" in enabled) and get_schemas is not None:
+        if (
+            (enabled is None or "context_engine" in enabled)
+            and get_schemas is not None
+            and profile_allows_toolset("context_engine")
+        ):
             # Claim the routing name only when WE appended the schema.
             staged_engine_names.update(s["name"] for s in get_schemas() if _add(s))
     except Exception:

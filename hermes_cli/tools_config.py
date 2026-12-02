@@ -12,6 +12,7 @@ from hermes_cli.config import cfg_get, load_config, save_config, get_env_value
 from hermes_cli.nous_subscription import (
     NousSubscriptionFeatures, apply_nous_managed_defaults, get_nous_subscription_features)
 from hermes_cli.platforms import PLATFORMS as _PLATFORMS_REGISTRY
+from hermes_cli.toolset_policy import profile_enabled_toolsets
 from hermes_cli.toolset_scope import (
     _TOOLSET_PLATFORM_RESTRICTIONS, toolset_allowed_for_platform as _toolset_allowed_for_platform)
 from hermes_cli.toolset_validation import parse_platform_toolsets_value
@@ -320,13 +321,15 @@ def _parse_enabled_flag(value, default: bool = True) -> bool:
 
 
 def _platform_toolsets_explicitly_saved(config: dict, platform: str) -> bool:
-    """True when ``platform_toolsets.<platform>`` holds an explicitly saved LIST (even ``[]``).
+    """True for a profile allowlist or an explicitly saved platform list (even ``[]``).
 
     ``_get_platform_tools``'s ``explicitly_configured`` flag without re-running the resolver
     (post-coercion, so a list-literal string counts too): an unset key or a non-list value
     falls back to the platform default. Callers use this to tell an explicit zero-tool
     selection (fail closed, #82010) from an absent one ("no restriction").
     """
+    if profile_enabled_toolsets(config) is not None:
+        return True
     platform_toolsets = config.get("platform_toolsets") or {}
     raw = platform_toolsets.get(platform)
     return isinstance(_coerce_platform_toolsets_value(raw, platform), list)
