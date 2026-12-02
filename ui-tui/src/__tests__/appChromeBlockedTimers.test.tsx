@@ -11,9 +11,26 @@ import { patchOverlayState, resetOverlayState } from '../app/overlayStore.js'
 import { patchUiState, resetUiState } from '../app/uiStore.js'
 import { StatusRule } from '../components/appChrome.js'
 import { AppLayout } from '../components/appLayout.js'
+import type * as EnvModule from '../config/env.js'
+import { introMsg } from '../domain/messages.js'
 import type { GatewayClient } from '../gatewayClient.js'
 import { DEFAULT_VOICE_RECORD_KEY } from '../lib/platform.js'
 import { DEFAULT_THEME } from '../theme.js'
+
+const mode = vi.hoisted(() => ({ native: false }))
+vi.mock('../config/env.js', async importOriginal => {
+  const env = await importOriginal<typeof EnvModule>()
+
+  return {
+    ...env,
+    get INLINE_MODE() {
+      return mode.native || env.INLINE_MODE
+    },
+    get NATIVE_MODE() {
+      return mode.native || env.NATIVE_MODE
+    }
+  }
+})
 
 type StatusRuleProps = React.ComponentProps<typeof StatusRule>
 type IntervalSpy = ReturnType<typeof vi.spyOn<typeof globalThis, 'setInterval'>>
@@ -219,10 +236,45 @@ afterEach(() => {
     mounted.pop()!()
   }
 
+  mode.native = false
+
   intervalSpy.mockRestore()
   nowSpy.mockRestore()
   resetOverlayState()
   resetUiState()
+})
+
+it('shows the banner and MCP server details above the composer in native mode', () => {
+  mode.native = true
+  patchUiState({ mouseTracking: 'off', sid: 'sid-1', status: 'ready' })
+
+  const intro = introMsg({
+    mcp_servers: [
+      { connected: true, name: 'example-search', tools: 2, transport: 'stdio' },
+      { connected: false, disabled: true, name: 'example-files', tools: 0, transport: 'stdio' }
+    ],
+    model: 'test-model',
+    skills: {},
+    tools: {}
+  })
+
+  const transcript = {
+    ...layoutProps.transcript,
+    historyItems: [intro],
+    virtualHistory: { ...layoutProps.transcript.virtualHistory, end: 1 },
+    virtualRows: [{ index: 0, key: 'intro', msg: intro }]
+  }
+
+  const screen = mountTree(
+    <GatewayProvider value={gatewayStub}>
+      <AppLayout {...layoutProps} transcript={transcript} />
+    </GatewayProvider>,
+    { interactive: true }
+  ).output()
+
+  expect(screen).toMatch(/Messenger of the Digital Gods[\s\S]*MCP Servers \(1\) connected/)
+  expect(screen).toMatch(/example-search\s*\[stdio\]:\s*2 tools/)
+  expect(screen).toMatch(/example-files\s*\[stdio\]:\s*disabled[\s\S]*❯/)
 })
 
 describe('status-chrome timers under an occluding overlay', () => {

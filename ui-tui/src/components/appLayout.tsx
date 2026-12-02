@@ -218,20 +218,19 @@ const TranscriptPane = memo(function TranscriptPane({
           )}
 
           {row.msg.kind === 'intro' ? (
-            nativeMode ? null : (
-              <Box flexDirection="column" paddingTop={1}>
-                <Banner maxWidth={Math.max(1, composer.cols - 2)} t={ui.theme} />
+            <Box flexDirection="column" paddingTop={1}>
+              <Banner maxWidth={Math.max(1, composer.cols - 2)} t={ui.theme} />
 
-                {row.msg.info && (
-                  <SessionPanel
-                    info={row.msg.info}
-                    maxWidth={Math.max(1, composer.cols - 2)}
-                    sid={sessionLabel(ui.sid)}
-                    t={ui.theme}
-                  />
-                )}
-              </Box>
-            )
+              {row.msg.info && (
+                <SessionPanel
+                  expandMcpByDefault={nativeMode}
+                  info={row.msg.info}
+                  maxWidth={Math.max(1, composer.cols - 2)}
+                  sid={sessionLabel(ui.sid)}
+                  t={ui.theme}
+                />
+              )}
+            </Box>
           ) : row.msg.kind === 'panel' && row.msg.panelData ? (
             <Panel sections={row.msg.panelData.sections} t={ui.theme} title={row.msg.panelData.title} />
           ) : (

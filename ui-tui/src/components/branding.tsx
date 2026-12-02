@@ -213,7 +213,7 @@ const SKELETON_ROWS: readonly (readonly [number, number])[] = [
 const SKILLS_MAX = 8
 const TOOLSETS_MAX = 8
 
-export function SessionPanel({ info, maxWidth, sid, t }: SessionPanelProps) {
+export function SessionPanel({ expandMcpByDefault = false, info, maxWidth, sid, t }: SessionPanelProps) {
   const T = useT().chatBits.branding
   const term = useStdout().stdout?.columns ?? 100
   const cols = Math.max(20, Math.min(term, maxWidth ?? term))
@@ -234,7 +234,7 @@ export function SessionPanel({ info, maxWidth, sid, t }: SessionPanelProps) {
   const [toolsOpen, setToolsOpen] = useState(true)
   const [skillsOpen, setSkillsOpen] = useState(false)
   const [systemOpen, setSystemOpen] = useState(false)
-  const [mcpOpen, setMcpOpen] = useState(false)
+  const [mcpOpen, setMcpOpen] = useState(expandMcpByDefault)
 
   const truncLine = (pfx: string, items: string[]) => {
     let line = ''
@@ -460,7 +460,7 @@ export function SessionPanel({ info, maxWidth, sid, t }: SessionPanelProps) {
         </Box>
       )}
 
-      {/* ── MCP Servers (collapsed by default) ── */}
+      {/* Native scrollback does not capture clicks, so show MCP details without a toggle. */}
       {mcpServers.length > 0 && (
         <Box flexDirection="column" marginTop={1}>
           <Accordion
@@ -577,6 +577,7 @@ interface PanelProps {
 }
 
 interface SessionPanelProps {
+  expandMcpByDefault?: boolean
   info: SessionInfo
   maxWidth?: number
   sid?: string | null

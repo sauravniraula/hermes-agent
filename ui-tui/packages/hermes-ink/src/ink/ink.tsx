@@ -153,6 +153,7 @@ export type Options = {
   stderr: NodeJS.WriteStream
   exitOnCtrlC: boolean
   patchConsole: boolean
+  preserveScrollback?: boolean
   waitUntilExit?: () => Promise<void>
   onFrame?: (event: FrameEvent) => void
   /**
@@ -647,7 +648,9 @@ export default class Ink {
 
       this.reassertTerminalModes(false)
 
-      if (isDashboardHosted()) {
+      // Native scrollback must not archive a copy of the live frame on focus
+      // reports. Some terminals save the entire viewport on a CSI 2J erase.
+      if (isDashboardHosted() || (this.options.preserveScrollback && !this.altScreenActive)) {
         return
       }
 

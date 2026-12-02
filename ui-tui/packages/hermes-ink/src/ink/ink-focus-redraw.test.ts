@@ -206,7 +206,7 @@ const tall = () =>
 
 const short = () => React.createElement(Box, { flexDirection: 'column' }, React.createElement(Text, null, 'hello'))
 
-async function focusRegain(altScreen: boolean, env?: Record<string, string>) {
+async function focusRegain(altScreen: boolean, env?: Record<string, string>, preserveScrollback = false) {
   const restore: Array<[string, string | undefined]> = []
 
   for (const [k, v] of Object.entries(env ?? {})) {
@@ -215,7 +215,7 @@ async function focusRegain(altScreen: boolean, env?: Record<string, string>) {
   }
 
   try {
-    return await runFocusRegain(altScreen)
+    return await runFocusRegain(altScreen, preserveScrollback)
   } finally {
     for (const [k, v] of restore) {
       if (v === undefined) {
@@ -227,7 +227,7 @@ async function focusRegain(altScreen: boolean, env?: Record<string, string>) {
   }
 }
 
-async function runFocusRegain(altScreen: boolean) {
+async function runFocusRegain(altScreen: boolean, preserveScrollback: boolean) {
   const stdout = new FakeTty()
   const stdin = new FakeTty()
   const stderr = new FakeTty()
@@ -236,6 +236,7 @@ async function runFocusRegain(altScreen: boolean) {
   const ink = new Ink({
     exitOnCtrlC: false,
     patchConsole: false,
+    preserveScrollback,
     stderr: stderr as unknown as NodeJS.WriteStream,
     stdin: stdin as unknown as NodeJS.ReadStream,
     stdout: stdout as unknown as NodeJS.WriteStream
@@ -334,4 +335,12 @@ describe('Ink focus recovery — alt screen modes', () => {
 
     expect(chunks.join('')).toContain(DISABLE_MOUSE_TRACKING)
   })
+})
+
+it('does not clear and reprint native startup chrome on a focus report', async () => {
+  const { chunks } = await focusRegain(false, { TERM_PROGRAM: 'Apple_Terminal' }, true)
+  const output = chunks.join('')
+  // Apple Terminal can save the old viewport to scrollback on ED2.
+  expect(output).not.toContain(ERASE_SCREEN)
+  expect(output).not.toContain('hello')
 })

@@ -67,6 +67,7 @@ declare module '@hermes/ink' {
     readonly stderr?: NodeJS.WriteStream
     readonly exitOnCtrlC?: boolean
     readonly patchConsole?: boolean
+    readonly preserveScrollback?: boolean
     readonly onFrame?: (event: FrameEvent) => void
     readonly onHyperlinkClick?: (url: string) => void
   }
