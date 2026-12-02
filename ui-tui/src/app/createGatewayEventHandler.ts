@@ -1703,6 +1703,7 @@ export function createGatewayEventHandler(ctx: GatewayEventHandlerContext): (ev:
         return
 
       case 'background.complete':
+
       case 'btw.complete':
         return handleSideAgentComplete(ev, appendMessage, sys)
 
