@@ -637,10 +637,6 @@ export default class Ink {
     // non-destructive form — extended keys + mouse preset, no alt-screen
     // re-entry, no erase — so it costs a few idempotent bytes and no flicker.
     //
-    // Under the dashboard the emulator is xterm.js over a WebSocket: it never
-    // drops hidden-tab writes, so the clear+repaint is only a flash on every
-    // OS app-switch. Re-assert modes and stop; the focus report still reaches
-    // TerminalFocusProvider.
     queueMicrotask(() => {
       if (this.isUnmounted || this.isPaused || !this.options.stdout.isTTY || this.currentNode === null) {
         return
@@ -648,8 +644,8 @@ export default class Ink {
 
       this.reassertTerminalModes(false)
 
-      // Native scrollback must not archive a copy of the live frame on focus
-      // reports. Some terminals save the entire viewport on a CSI 2J erase.
+      // Dashboard xterm.js keeps hidden-tab writes. Native terminals can
+      // archive a copy of the current viewport on a CSI 2J erase.
       if (isDashboardHosted() || (this.options.preserveScrollback && !this.altScreenActive)) {
         return
       }
