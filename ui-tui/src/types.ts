@@ -142,7 +142,7 @@ export interface PasteSection {
 
 export interface Msg {
   info?: SessionInfo
-  kind?: 'diff' | 'event' | 'image' | 'intro' | 'panel' | 'slash' | 'trail'
+  kind?: 'diff' | 'event' | 'image' | 'intro' | 'panel' | 'side-answer' | 'slash' | 'trail'
   // Local image paths shown inline under the row: a user turn's attachments,
   // or (kind 'image') the picture a tool call produced or looked at.
   images?: string[]
@@ -172,7 +172,7 @@ export interface Msg {
   // reasoning segments from earlier in the turn carry no flag, so the TUI can
   // tell "the reasoning happening right now" apart from finished blocks.
   isLiveReasoning?: boolean
-  /** Live tool cards that were already visible when this input was sent. */
+  /** Live tool cards that were already visible when this row arrived. */
   liveToolIds?: string[]
   thinkingTokens?: number
   toolTokens?: number

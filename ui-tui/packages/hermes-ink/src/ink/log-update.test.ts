@@ -212,6 +212,59 @@ describe('LogUpdate.render diff contract', () => {
     expect(stdoutOnly(diff)).not.toContain('timer2s')
   })
 
+  it.each([8, 9])('keeps the physical scrollback boundary after shrinking a native frame (next height %i)', height => {
+    const width = 20
+    const rows = 5
+    const log = new LogUpdate({ isTTY: true, stylePool })
+    const empty = mkFrame(mkScreen(width, 0), width, rows)
+    const tall = mkFrame(mkScreen(width, 10), width, rows, 10)
+    const shorter = mkFrame(mkScreen(width, 8), width, rows, 8)
+    const next = mkFrame(mkScreen(width, height), width, rows, height)
+    paint(tall.screen, 6, 'first visible')
+    paint(shorter.screen, 6, 'first visible')
+    paint(next.screen, 4, 'ARCHIVED')
+    paint(next.screen, 6, 'LIVE')
+    next.screen.damage = { x: 0, y: 0, width, height }
+
+    log.render(empty, tall)
+    log.render(tall, shorter)
+    const diff = log.render(shorter, next)
+
+    // The cursor can move up when the frame shrinks, but the terminal does
+    // not pull rows back from scrollback. Writing row 4 would clamp the
+    // cursor to the actual top row and corrupt the following writes.
+    expect(stdoutOnly(diff)).not.toContain('ARCHIVED')
+    expect(stdoutOnly(diff)).toContain('LIVE')
+    expect(diff.some(p => p.type === 'clearTerminal')).toBe(false)
+  })
+
+  it('repaints when repeated native shrinks would put the cursor above the viewport', () => {
+    const width = 20
+    const rows = 5
+    const frame = (height: number) => mkFrame(mkScreen(width, height), width, rows, height)
+    const log = new LogUpdate({ isTTY: true, stylePool })
+    const tall = frame(12)
+    const shorter = frame(10)
+    const smallest = frame(7)
+    const next = frame(7)
+
+    log.render(frame(0), tall)
+    log.render(tall, shorter)
+
+    // Row 8 is still the top of the terminal after the first shrink. The
+    // second shrink must re-anchor, even though only three rows were removed.
+    paint(smallest.screen, 0, 'ARCHIVED HISTORY')
+    paint(next.screen, 0, 'ARCHIVED HISTORY')
+    const recovery = log.render(shorter, smallest)
+
+    expect(recovery[0]).toMatchObject({ type: 'clearTerminal', reason: 'offscreen', preserveScrollback: true })
+    expect(stdoutOnly(recovery)).not.toContain('ARCHIVED HISTORY')
+
+    paint(next.screen, 3, 'VISIBLE AGAIN')
+    next.screen.damage = { x: 0, y: 0, width, height: 7 }
+    expect(stdoutOnly(log.render(smallest, next))).toContain('VISIBLE')
+  })
+
   it('keeps alt-screen full reset for unreachable scrollback row changes', () => {
     const w = 20
     const viewportH = 5

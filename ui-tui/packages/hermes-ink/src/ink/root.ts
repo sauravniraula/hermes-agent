@@ -40,6 +40,9 @@ export type RenderOptions = {
    */
   patchConsole?: boolean
 
+  /** Skip automatic full-screen repaints on focus when using the primary buffer. */
+  preserveScrollback?: boolean
+
   /**
    * Called after each frame render with timing and flicker information.
    */

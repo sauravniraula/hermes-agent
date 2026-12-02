@@ -514,7 +514,7 @@ class TurnController {
     this.segmentMessages = appendToolShelfMessage(this.segmentMessages, msg)
   }
 
-  appendInputRow(msg: Msg, appendMessage: (msg: Msg) => void) {
+  appendLiveRow(msg: Msg, appendMessage: (msg: Msg) => void) {
     const live = getTurnState()
 
     const hasContent =
@@ -526,7 +526,7 @@ class TurnController {
       return
     }
 
-    // Later reasoning deltas must start a new block, not extend the one above this input.
+    // Later reasoning deltas must start a new block below this row.
     this.flushStreamingSegment()
     this.closeReasoningSegment()
     this.pushSegment({
@@ -703,8 +703,11 @@ class TurnController {
     // A failed turn discards the whole unsealed turn (flushed segments AND the
     // streaming tail) — unlike recordMessageComplete, which must keep the tail
     // (#61520), and interruptTurn, which preserves it as `partial`.
-    // Input echoes belong to the user even when the failed output is discarded.
-    const inputs = this.segmentMessages.filter(msg => msg.role === 'user' || msg.kind === 'slash')
+    // Input echoes and side answers don't belong to the failed main turn.
+    const independentRows = this.segmentMessages.filter(
+      msg => msg.role === 'user' || msg.kind === 'slash' || msg.kind === 'side-answer'
+    )
+
     $turnOutcome.set(errorOutcome(reason))
     this.idle()
     this.clearReasoning()
@@ -714,8 +717,8 @@ class TurnController {
     this.turnTools = []
     this.persistedToolLabels.clear()
 
-    for (const input of inputs) {
-      appendMessage?.(input)
+    for (const row of independentRows) {
+      appendMessage?.(row)
     }
 
     // Real turn end: surface any notice held back while busy.

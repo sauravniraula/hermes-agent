@@ -80,6 +80,7 @@ export type Patch =
   | {
       type: 'clearTerminal'
       reason: FlickerReason
+      preserveScrollback?: true
       // Populated by log-update when a scrollback diff triggers the reset.
       debug?: { triggerY: number; prevLine: string; nextLine: string }
     }

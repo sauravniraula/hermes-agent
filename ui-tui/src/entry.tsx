@@ -202,6 +202,7 @@ const onFrame =
 ink.render(<App gw={gw} />, {
   exitOnCtrlC: false,
   onFrame,
+  preserveScrollback: NATIVE_MODE,
   // Open URLs in the user's default browser when a link cell is clicked.
   // The TUI's mouse tracking captures click events before Terminal.app's
   // own URL detection can fire, so without this hook clicks on `<Link>`

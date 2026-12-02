@@ -79,7 +79,7 @@ let userImageTurns = 0
 
 function showInput(deps: SubmitPromptDeps, text: string, shown: string, images: string[] = []) {
   const pastes = takePastes(text)
-  turnController.appendInputRow(
+  turnController.appendLiveRow(
     {
       role: 'user',
       text: shown,

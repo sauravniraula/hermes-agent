@@ -817,6 +817,32 @@ function confirmUsageLimit(usageLimit: UsageLimit, ctx: GatewayEventHandlerConte
   })
 }
 
+function handleSideAgentComplete(
+  ev: Extract<AnyGatewayEvent, { type: 'background.complete' | 'btw.complete' }>,
+  appendMessage: GatewayEventHandlerContext['transcript']['appendMessage'],
+  sys: GatewayEventHandlerContext['system']['sys']
+): void {
+  const { payload } = ev
+
+  if (!payload) {
+    return
+  }
+
+  if (ev.type === 'background.complete') {
+    dropBgTask(payload.task_id)
+    sys(`[bg ${payload.task_id}] ${payload.text}`)
+
+    return
+  }
+
+  const question = payload.question ? ` "${payload.question}"` : ''
+
+  turnController.appendLiveRow(
+    { kind: 'side-answer', role: 'system', text: `[btw${question}] ${payload.text}` },
+    appendMessage
+  )
+}
+
 export function createGatewayEventHandler(ctx: GatewayEventHandlerContext): (ev: AnyGatewayEvent) => void {
   syncThemeToTerminalBackground()
 
@@ -1677,23 +1703,9 @@ export function createGatewayEventHandler(ctx: GatewayEventHandlerContext): (ev:
         return
 
       case 'background.complete':
-        if (!ev.payload) {
-          return
-        }
-
-        dropBgTask(ev.payload.task_id)
-        sys(`[bg ${ev.payload.task_id}] ${ev.payload.text}`)
-
-        return
 
       case 'btw.complete':
-        if (!ev.payload) {
-          return
-        }
-
-        sys(`[btw${ev.payload.question ? ` "${ev.payload.question}"` : ''}] ${ev.payload.text}`)
-
-        return
+        return handleSideAgentComplete(ev, appendMessage, sys)
 
       case 'subagent.spawn_requested':
         // Child built but not yet running (waiting on ThreadPoolExecutor slot).
