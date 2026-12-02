@@ -28,7 +28,7 @@ const SYSTEM_COLLAPSE_CHARS = 400
 
 // A /btw answer is conversation output, not collapsible system diagnostics.
 const isFoldableSystemMessage = (msg: Msg): boolean =>
-  msg.kind !== 'side-answer' && msg.text.length > SYSTEM_COLLAPSE_CHARS
+  msg.role === 'system' && msg.kind !== 'side-answer' && msg.text.length > SYSTEM_COLLAPSE_CHARS
 
 // `display.timestamps` label — same HH:MM shape the classic CLI's default
 // `display.timestamp_format` ("%H:%M") produces on its message labels, so
