@@ -2542,6 +2542,7 @@ display:
   suppress_warning_notifications: false  # Opt-in: hide automatic warning/diagnostic notices, incl. the silence-marker notice (see messaging guide)
   show_commentary: true   # Codex models: deliver commentary-channel progress narration as visible mid-turn updates
   interface: tui          # Default interactive surface; cli restores the classic REPL
+  tui_native: true        # Use terminal scrollback; false uses the alternate-screen TUI
   skin: mono              # Built-in or custom CLI skin (see user-guide/features/skins)
   personality: ""         # Legacy cosmetic field still surfaced in some summaries
   compact: true           # Compact output mode (less whitespace)

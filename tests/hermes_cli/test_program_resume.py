@@ -1,7 +1,7 @@
 """ProgramResumeReporter: one pane's OSC 7577 record (hermes_cli/program_resume.py)."""
 
 import base64
-
+import json
 import os
 
 import pytest
@@ -292,7 +292,7 @@ def _launch_tui_env(monkeypatch, *, profile):
 def test_tui_launch_hands_the_token_only_with_a_reachable_resume_command(written, monkeypatch):
     env = _launch_tui_env(monkeypatch, profile="work")
     assert env["OSC7577_TOKEN"] == _TOKEN
-    assert '"-p", "work", "--tui"' in env["HERMES_TUI_RESUME_ARGV"]
+    assert json.loads(env["HERMES_TUI_RESUME_ARGV"])[-4:] == ["-p", "work", "--tui", "--tui-native"]
 
     assert "HERMES_TUI_RESUME_SESSION_ONLY" not in env
 
@@ -304,7 +304,7 @@ def test_tui_launch_hands_the_token_only_with_a_reachable_resume_command(written
     monkeypatch.setenv("HERMES_MODEL", "test/model")  # a bypass launch names its model
     env = _launch_tui_env(monkeypatch, profile="work")
     assert env["HERMES_TUI_RESUME_SESSION_ONLY"] == "1"
-    assert '"--tui", "--safe-mode"' in env["HERMES_TUI_RESUME_ARGV"]
+    assert json.loads(env["HERMES_TUI_RESUME_ARGV"])[-3:] == ["--tui", "--tui-native", "--safe-mode"]
 
 
 def test_tui_launch_without_a_token_resolves_nothing(monkeypatch):
