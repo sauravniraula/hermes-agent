@@ -218,10 +218,10 @@ const TranscriptPane = memo(function TranscriptPane({
           )}
 
           {row.msg.kind === 'intro' ? (
-            <Box flexDirection="column" paddingTop={1}>
-              <Banner maxWidth={Math.max(1, composer.cols - 2)} t={ui.theme} />
+            row.msg.info && (
+              <Box flexDirection="column" paddingTop={1}>
+                <Banner maxWidth={Math.max(1, composer.cols - 2)} t={ui.theme} />
 
-              {row.msg.info && (
                 <SessionPanel
                   expandMcpByDefault={nativeMode}
                   info={row.msg.info}
@@ -229,8 +229,8 @@ const TranscriptPane = memo(function TranscriptPane({
                   sid={sessionLabel(ui.sid)}
                   t={ui.theme}
                 />
-              )}
-            </Box>
+              </Box>
+            )
           ) : row.msg.kind === 'panel' && row.msg.panelData ? (
             <Panel sections={row.msg.panelData.sections} t={ui.theme} title={row.msg.panelData.title} />
           ) : (
@@ -643,6 +643,7 @@ export const AppLayout = memo(function AppLayout({
   transcript
 }: AppLayoutProps) {
   const overlay = useStore($overlayState)
+  const blocked = useStore($isBlocked)
   const ui = useStore($uiState)
 
   const cursorSnapshotRef = useRef<InputCursorSnapshot | null>(null)
@@ -655,6 +656,17 @@ export const AppLayout = memo(function AppLayout({
   // stay anchored via normal flex-column flow.
   const Shell = INLINE_MODE ? Fragment : AlternateScreen
   const shellProps = INLINE_MODE ? {} : { mouseTracking }
+  const [first] = transcript.historyItems
+
+  // Don't paint the default theme (or put an incomplete welcome screen in
+  // native scrollback) while the gateway resolves the skin and opens the chat.
+  if (!blocked && transcript.historyItems.length === 1 && first?.kind === 'intro' && !first.info) {
+    return (
+      <Shell {...shellProps}>
+        <Text>{ui.status}</Text>
+      </Shell>
+    )
+  }
 
   return (
     <Shell {...shellProps}>

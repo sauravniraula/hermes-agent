@@ -55,7 +55,6 @@ const mountTree = (tree: React.ReactElement, { interactive = false } = {}) => {
   const stdout = new PassThrough()
   const stdin = new PassThrough()
   const stderr = new PassThrough()
-
   let output = ''
 
   Object.assign(stdout, { columns: 120, isTTY: false, rows: 20 })
@@ -87,7 +86,8 @@ const mountTree = (tree: React.ReactElement, { interactive = false } = {}) => {
     clear: () => {
       output = ''
     },
-    output: () => stripAnsi(output)
+    output: () => stripAnsi(output),
+    rerender: instance.rerender
   }
 }
 
@@ -275,6 +275,48 @@ it('shows the banner and MCP server details above the composer in native mode', 
   expect(screen).toMatch(/Messenger of the Digital Gods[\s\S]*MCP Servers \(1\) connected/)
   expect(screen).toMatch(/example-search\s*\[stdio\]:\s*2 tools/)
   expect(screen).toMatch(/example-files\s*\[stdio\]:\s*disabled[\s\S]*❯/)
+})
+
+it('only shows startup status until the first welcome panel can use the resolved skin', async () => {
+  mode.native = true
+  const banner = 'Messenger of the Digital Gods'
+  const pending = { kind: 'intro', role: 'system', text: '' } as const
+
+  const layout = (intro: typeof pending | ReturnType<typeof introMsg>) => (
+    <GatewayProvider value={gatewayStub}>
+      <AppLayout
+        {...layoutProps}
+        transcript={{
+          ...layoutProps.transcript,
+          historyItems: [intro],
+          virtualHistory: { ...layoutProps.transcript.virtualHistory, end: 1 },
+          virtualRows: [{ index: 0, key: 'intro', msg: intro }]
+        }}
+      />
+    </GatewayProvider>
+  )
+
+  const screen = mountTree(layout(pending), { interactive: true })
+
+  expect(screen.output()).toContain('summoning hermes')
+  expect(screen.output()).not.toContain(banner)
+  expect(screen.output()).not.toContain('❯')
+
+  patchUiState({
+    status: 'forging session…',
+    theme: { ...DEFAULT_THEME, brand: { ...DEFAULT_THEME.brand, prompt: 'TEST>' } }
+  })
+  await vi.waitFor(() => expect(screen.output()).toContain('forging session'))
+  expect(screen.output()).not.toContain(banner)
+  expect(screen.output()).not.toContain('TEST>')
+
+  const info = { model: 'test-model', skills: {}, tools: {} }
+  patchUiState({ info, sid: 'test-session', status: 'ready' })
+  screen.rerender(layout(introMsg(info)))
+  await vi.waitFor(() => {
+    expect(screen.output()).toContain('TEST>')
+    expect(screen.output()).toContain(banner)
+  })
 })
 
 describe('status-chrome timers under an occluding overlay', () => {
