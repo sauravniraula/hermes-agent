@@ -84,8 +84,10 @@ export const MessageLine = memo(function MessageLine({
   // predecessor, never this block's own live content. See domain/blockLayout.
   const leadGap = hasLeadGap(prev, msg)
 
-  // Collapse toggle for long system messages
-  const systemIsLong = msg.role === 'system' && msg.text.length > SYSTEM_COLLAPSE_CHARS
+  // A /btw answer is conversation output, not collapsible system diagnostics.
+  const systemIsFoldable =
+    msg.role === 'system' && msg.kind !== 'side-answer' && msg.text.length > SYSTEM_COLLAPSE_CHARS
+
   const [systemOpen, setSystemOpen] = useState(false)
 
   if (msg.kind === 'trail' && msg.todos?.length) {
@@ -194,7 +196,7 @@ export const MessageLine = memo(function MessageLine({
     // ── Collapsible long system message (system prompt, AGENTS.md, etc.) ──
     // MUST come before the hasAnsi check — system messages from the backend
     // contain Rich markup escape codes that would otherwise hit <Ansi> full render.
-    if (systemIsLong) {
+    if (systemIsFoldable) {
       const firstLine = (msg.text.split('\n')[0] ?? '').trim().slice(0, 120) || T.systemMessage
 
       return (

@@ -10,8 +10,10 @@ import { getTurnState, resetTurnState } from '../app/turnStore.js'
 import { patchUiState, resetUiState } from '../app/uiStore.js'
 import { useComposerState } from '../app/useComposerState.js'
 import { useSubmission } from '../app/useSubmission.js'
+import { MessageLine } from '../components/messageLine.js'
 import { StreamingAssistant } from '../components/streamingAssistant.js'
 import type { GatewayClient } from '../gatewayClient.js'
+import { DEFAULT_THEME } from '../theme.js'
 import type { Msg } from '../types.js'
 
 beforeEach(() => {
@@ -181,38 +183,71 @@ it('renders tools already on screen above the input and newly started tools belo
   }
 })
 
-it('renders a received side answer even when live progress details are hidden', () => {
-  patchUiState({ busy: true })
-  turnController.recordMessageDelta({ text: 'Already displayed' })
-  turnController.appendLiveRow({ kind: 'side-answer', role: 'system', text: '[btw] Still running.' }, vi.fn())
+const sideAnswer: Msg = {
+  kind: 'side-answer',
+  role: 'system',
+  text: [
+    '[btw "status?"] Still running.',
+    ...Array.from({ length: 10 }, (_, i) => `Pending review ${i + 1}: the launch checklist still needs sign-off.`),
+    'Final line: hold until approval.'
+  ].join('\n')
+}
 
+const paint = (node: React.ReactNode) => {
   const stdout = Object.assign(new PassThrough(), { columns: 100, isTTY: false, rows: 30 })
   let output = ''
   stdout.on('data', chunk => {
     output += chunk.toString()
   })
 
-  const ink = renderSync(
+  const ink = renderSync(node, {
+    patchConsole: false,
+    stderr: new PassThrough() as never,
+    stdin: new PassThrough() as never,
+    stdout: stdout as never
+  })
+
+  try {
+    return output.replace(/^ +/gm, '')
+  } finally {
+    ink.unmount()
+    ink.cleanup()
+  }
+}
+
+it('renders the entire /btw answer even when live progress details are hidden', () => {
+  patchUiState({ busy: true })
+  turnController.recordMessageDelta({ text: 'Already displayed' })
+  turnController.appendLiveRow(sideAnswer, vi.fn())
+
+  const frame = paint(
     <StreamingAssistant
       cols={100}
       detailsMode="hidden"
       detailsModeCommandOverride={false}
       progress={{ showProgressArea: false }}
-    />,
-    {
-      patchConsole: false,
-      stderr: new PassThrough() as never,
-      stdin: new PassThrough() as never,
-      stdout: stdout as never
-    }
+    />
   )
 
-  try {
-    expect(output).toMatch(/Already displayed[\s\S]*\[btw\] Still running\./)
-  } finally {
-    ink.unmount()
-    ink.cleanup()
-  }
+  expect(frame).toMatch(/Already displayed[\s\S]*\[btw "status\?"\] Still running\./)
+  expect(frame).toContain(sideAnswer.text)
+})
+
+it('keeps the entire /btw answer visible in settled history', () => {
+  patchUiState({ busy: true })
+  turnController.recordMessageDelta({ text: 'Main answer.' })
+  turnController.appendLiveRow(sideAnswer, vi.fn())
+  const { finalMessages } = turnController.recordMessageComplete({ text: 'Main answer.' })
+
+  const frame = paint(
+    <>
+      {finalMessages.map((msg, i) => (
+        <MessageLine cols={100} key={i} msg={msg} t={DEFAULT_THEME} />
+      ))}
+    </>
+  )
+
+  expect(frame).toContain(sideAnswer.text)
 })
 
 it('keeps submitted rows when the failed turn discards unsealed output', () => {
