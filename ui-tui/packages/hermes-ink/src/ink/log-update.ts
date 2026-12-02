@@ -28,26 +28,20 @@ import {
 import { LINK_END, link as oscLink } from './termio/osc.js'
 import { hasMultipleCodepoints } from './termio/parser.js'
 
-type State = {
-  previousOutput: string
-}
-
 type Options = {
   isTTY: boolean
   stylePool: StylePool
 }
 
+type ResetDebug = { triggerY: number; prevLine: string; nextLine: string }
+
 const CARRIAGE_RETURN = { type: 'carriageReturn' } as const
 const NEWLINE = { type: 'stdout', content: '\n' } as const
 
 export class LogUpdate {
-  private state: State
+  private mainViewportTop = 0
 
-  constructor(private readonly options: Options) {
-    this.state = {
-      previousOutput: ''
-    }
-  }
+  constructor(private readonly options: Options) {}
 
   renderPreviousOutput_DEPRECATED(prevFrame: Frame): Diff {
     if (!this.options.isTTY) {
@@ -58,9 +52,46 @@ export class LogUpdate {
     return this.getRenderOpsForDone(prevFrame)
   }
 
-  // Called when process resumes from suspension (SIGCONT) to prevent clobbering terminal content
+  // A fresh paint starts with no history from this renderer.
   reset(): void {
-    this.state.previousOutput = ''
+    this.mainViewportTop = 0
+  }
+
+  private resetAndRender(frame: Frame, reason: FlickerReason, debug?: ResetDebug): Diff {
+    this.reset()
+
+    return fullResetSequence_CAUSES_FLICKER(frame, reason, this.options.stylePool, debug)
+  }
+
+  private recoverShrunkenFrame(frame: Frame, altScreen: boolean): Diff {
+    if (altScreen) {
+      return this.resetAndRender(frame, 'offscreen')
+    }
+
+    // Re-anchor on the screen only. Do not erase or replay terminal history.
+    const top = Math.max(0, frame.cursor.y - frame.viewport.height + 1)
+    this.mainViewportTop = top
+    const screen = new VirtualScreen({ x: 0, y: top }, frame.viewport.width)
+    renderFrameSlice(screen, frame, top, frame.screen.height, this.options.stylePool)
+
+    return [{ type: 'clearTerminal', reason: 'offscreen', preserveScrollback: true }, ...screen.diff]
+  }
+
+  private trackViewportTop(prev: Frame, next: Frame, altScreen: boolean, prevHadScrollback: boolean): number {
+    // The cursor-restore LF can push one extra row off the screen, even when
+    // the previous frame exactly filled the viewport.
+    const estimatedTop = Math.max(0, prev.screen.height - prev.viewport.height + (prevHadScrollback ? 1 : 0))
+
+    if (altScreen) {
+      return estimatedTop
+    }
+
+    // Shrinking moves the cursor up, but cannot pull rows out of scrollback.
+    // Preserve that boundary until more output scrolls or we repaint from scratch.
+    const top = Math.max(this.mainViewportTop, estimatedTop)
+    this.mainViewportTop = Math.max(top, next.cursor.y - next.viewport.height + 1)
+
+    return top
   }
 
   private renderFullFrame(frame: Frame): Diff {
@@ -126,7 +157,7 @@ export class LogUpdate {
   }
 
   private getRenderOpsForDone(prev: Frame): Diff {
-    this.state.previousOutput = ''
+    this.reset()
 
     if (!prev.cursor.visible) {
       return [{ type: 'cursorShow' }]
@@ -151,7 +182,7 @@ export class LogUpdate {
       next.viewport.height !== prev.viewport.height ||
       (prev.viewport.width !== 0 && next.viewport.width !== prev.viewport.width)
     ) {
-      return fullResetSequence_CAUSES_FLICKER(next, 'resize', stylePool)
+      return this.resetAndRender(next, 'resize')
     }
 
     // DECSTBM scroll optimization: when a ScrollBox's scrollTop changed,
@@ -226,7 +257,7 @@ export class LogUpdate {
         `Full reset (shrink->below): prevHeight=${prev.screen.height}, nextHeight=${next.screen.height}, viewport=${prev.viewport.height}`
       )
 
-      return fullResetSequence_CAUSES_FLICKER(next, 'offscreen', stylePool)
+      return this.recoverShrunkenFrame(next, altScreen)
     }
 
     if (
@@ -254,7 +285,7 @@ export class LogUpdate {
         const prevLine = readLine(prev.screen, scrollbackChangeY)
         const nextLine = readLine(next.screen, scrollbackChangeY)
 
-        return fullResetSequence_CAUSES_FLICKER(next, 'offscreen', stylePool, {
+        return this.resetAndRender(next, 'offscreen', {
           triggerY: scrollbackChangeY,
           prevLine,
           nextLine
@@ -274,11 +305,9 @@ export class LogUpdate {
     if (shrinking) {
       const linesToClear = prev.screen.height - next.screen.height
 
-      // eraseLines only works within the viewport - it can't clear scrollback.
-      // If we need to clear more lines than fit in the viewport, some are in
-      // scrollback, so we need a full reset.
-      if (linesToClear > prev.viewport.height) {
-        return fullResetSequence_CAUSES_FLICKER(next, 'offscreen', this.options.stylePool)
+      // Relative cursor and erase operations cannot reach above the viewport.
+      if (linesToClear > prev.viewport.height || (!altScreen && next.cursor.y < this.mainViewportTop)) {
+        return this.recoverShrunkenFrame(next, altScreen)
       }
 
       // clear(N) moves cursor UP by N-1 lines and to column 0
@@ -293,18 +322,7 @@ export class LogUpdate {
       ])
     }
 
-    // viewportY = number of rows in scrollback (not visible on terminal).
-    // For shrinking: use max(prev, next) because terminal clears don't scroll.
-    // For growing: use prev state because new rows haven't scrolled old ones yet.
-    // When prevHadScrollback, add 1 for the cursor-restore LF that scrolled
-    // an additional row out of view at the end of the previous frame. Without
-    // this, the diff loop treats that row as reachable — but the cursor clamps
-    // at viewport top, causing writes to land 1 row off and garbling the output.
-    const cursorRestoreScroll = prevHadScrollback ? 1 : 0
-
-    const viewportY = growing
-      ? Math.max(0, prev.screen.height - prev.viewport.height + cursorRestoreScroll)
-      : Math.max(prev.screen.height, next.screen.height) - next.viewport.height + cursorRestoreScroll
+    const viewportY = this.trackViewportTop(prev, next, altScreen, prevHadScrollback)
 
     let currentStyleId = stylePool.none
     let currentHyperlink: Hyperlink = undefined
@@ -405,7 +423,7 @@ export class LogUpdate {
     })
 
     if (needsFullReset) {
-      return fullResetSequence_CAUSES_FLICKER(next, 'offscreen', stylePool, {
+      return this.resetAndRender(next, 'offscreen', {
         triggerY: resetTriggerY,
         prevLine: readLine(prev.screen, resetTriggerY),
         nextLine: readLine(next.screen, resetTriggerY)
@@ -517,7 +535,7 @@ function fullResetSequence_CAUSES_FLICKER(
   frame: Frame,
   reason: FlickerReason,
   stylePool: StylePool,
-  debug?: { triggerY: number; prevLine: string; nextLine: string }
+  debug?: ResetDebug
 ): Diff {
   // After clearTerminal, cursor is at (0, 0)
   const screen = new VirtualScreen({ x: 0, y: 0 }, frame.viewport.width)

@@ -7,7 +7,7 @@ import { gte } from '../utils/semver.js'
 
 import { getClearTerminalSequence } from './clearTerminal.js'
 import type { Diff } from './frame.js'
-import { cursorMove, cursorTo, eraseLines } from './termio/csi.js'
+import { csi, CURSOR_HOME, cursorMove, cursorTo, eraseLines } from './termio/csi.js'
 import { BSU, ESU, HIDE_CURSOR, SHOW_CURSOR } from './termio/dec.js'
 import { link } from './termio/osc.js'
 
@@ -389,7 +389,9 @@ export function writeDiffToTerminal(
         break
 
       case 'clearTerminal':
-        buffer += getClearTerminalSequence()
+        // Home + erase-to-end avoids both clearing scrollback and archiving
+        // the old viewport on terminals that save the screen on ED2.
+        buffer += patch.preserveScrollback ? CURSOR_HOME + csi(0, 'J') : getClearTerminalSequence()
 
         break
 
