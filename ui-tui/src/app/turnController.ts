@@ -707,6 +707,7 @@ class TurnController {
     const independentRows = this.segmentMessages.filter(
       msg => msg.role === 'user' || msg.kind === 'slash' || msg.kind === 'side-answer'
     )
+
     $turnOutcome.set(errorOutcome(reason))
     this.idle()
     this.clearReasoning()

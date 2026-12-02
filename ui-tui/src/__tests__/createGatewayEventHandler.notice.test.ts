@@ -74,6 +74,7 @@ describe('createGatewayEventHandler', () => {
       payload: { question: 'status?', task_id: 'btw_1', text: 'Still running.' },
       type: 'btw.complete'
     } as const
+
     const answerText = '[btw "status?"] Still running.'
 
     it('appends at receipt time after existing output and before subsequent output', () => {

@@ -191,6 +191,7 @@ it('renders a received side answer even when live progress details are hidden', 
   stdout.on('data', chunk => {
     output += chunk.toString()
   })
+
   const ink = renderSync(
     <StreamingAssistant
       cols={100}
@@ -205,6 +206,7 @@ it('renders a received side answer even when live progress details are hidden', 
       stdout: stdout as never
     }
   )
+
   try {
     expect(output).toMatch(/Already displayed[\s\S]*\[btw\] Still running\./)
   } finally {
