@@ -8,6 +8,7 @@ from contextlib import suppress
 from pathlib import Path
 from typing import Any, Dict, List
 
+from agent.skill_selection import get_enabled_skill_names, skill_is_selected
 from tools.skills_tool_setup import SkillReadinessStatus
 
 logger = logging.getLogger("tools.skills_tool")
@@ -72,7 +73,7 @@ def _serve_skill_file(
     decorates traversal/containment errors; ``list_available`` adds the available-files listing
     on not-found (local); ``read_error_prefix`` wraps non-decode read errors (plugin) instead
     of propagating to the caller's handler."""
-    from tools.path_security import has_traversal_component, validate_within_dir
+    from utils.path_safety import has_traversal_component, validate_within_dir
     extra = {"hint": hint} if hint else {}
     if has_traversal_component(file_path):
         return _fail("Path traversal ('..') is not allowed.", **extra)
@@ -127,7 +128,6 @@ def _serve_plugin_skill(
     from hermes_cli.plugins import _get_disabled_plugins, get_plugin_manager
     from hermes_cli.plugins_content import plugin_skill_owners
     from tools import skills_tool as _st
-    from agent.skill_selection import get_enabled_skill_names, skill_is_selected
     qualified_name = f"{namespace}:{bare}"
     enabled = get_enabled_skill_names()
     if not skill_is_selected(enabled, qualified_name):
@@ -168,7 +168,7 @@ def _serve_plugin_skill(
 
 
 def _plugin_skill_linked_files(skill_root: Path) -> dict[str, list[str]] | None:
-    from tools.path_security import validate_within_dir
+    from utils.path_safety import validate_within_dir
     linked: dict[str, list[str]] = {}
     for category in _SUPPORT_DIRS:
         files = [

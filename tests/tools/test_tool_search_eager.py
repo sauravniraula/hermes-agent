@@ -5,8 +5,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from tools.registry import discover_builtin_tools, registry
-from tools.tool_search import (
+from tools.calls import handle_function_call
+from tools.deferral import (
     BRIDGE_TOOL_NAMES,
     ToolSearchConfig,
     assemble_tool_defs,
@@ -16,6 +16,8 @@ from tools.tool_search import (
     resolve_underlying_call,
     scoped_deferrable_names,
 )
+from tools.registry import discover_builtin_tools, registry
+from tools.schemas import get_tool_definitions
 
 
 @pytest.fixture
@@ -84,7 +86,6 @@ def test_eager_selection_and_legacy_fallback(eager_tools, raw, visible, caplog):
 @pytest.mark.parametrize("eager", [["terminal", "mcp-eager-test", "desktop_ui"], []])
 def test_eager_policy_flows_through_live_config_and_bridge(tmp_path, monkeypatch, eager_tools, eager):
     """The real YAML loaders, search/describe and dispatcher must agree on the policy."""
-    import model_tools
     from agent.tool_executor import _unwrap_tool_search_call
     from hermes_cli.config import atomic_config_write
 
@@ -95,7 +96,7 @@ def test_eager_policy_flows_through_live_config_and_bridge(tmp_path, monkeypatch
     config = load_config_readonly()
     # Keep the GUI fixture out of this scope, even if it is named in the eager list.
     enabled = ["terminal", "file", "mcp-eager-test", "eager-test-plugin"]
-    defs = model_tools.get_tool_definitions(
+    defs = get_tool_definitions(
         enabled_toolsets=enabled, quiet_mode=True, skip_tool_search_assembly=True,
     )
     names = {td["function"]["name"] for td in defs}
@@ -123,8 +124,8 @@ def test_eager_policy_flows_through_live_config_and_bridge(tmp_path, monkeypatch
 
     for name in visible:
         _, _, error = resolve_underlying_call({"name": name, "arguments": {}}, frozenset(names))
-        assert "directly" in error
-    blocked = model_tools.handle_function_call(
+        assert error is not None and "directly" in error
+    blocked = handle_function_call(
         function_name="tool_call",
         function_args={"name": "eager_test_gui", "arguments": {}},
         enabled_toolsets=enabled,
@@ -146,7 +147,7 @@ def test_eager_policy_flows_through_live_config_and_bridge(tmp_path, monkeypatch
         agent, "tool_call", {"name": "eager_test_gui", "arguments": {}},
     )
     assert name == "tool_call"
-    output = model_tools.handle_function_call(
+    output = handle_function_call(
         function_name="tool_call",
         function_args={"name": "read_file", "arguments": {"path": str(target)}},
         enabled_toolsets=enabled,

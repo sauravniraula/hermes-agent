@@ -77,6 +77,20 @@ type PendingOwner = ReturnType<typeof pendingInputOwner>
 
 let userImageTurns = 0
 
+function showInput(deps: SubmitPromptDeps, text: string, shown: string, images: string[] = []) {
+  const pastes = takePastes(text)
+  turnController.appendInputRow(
+    {
+      role: 'user',
+      text: shown,
+      ...(pastes?.display === shown && { pastes: pastes.pastes }),
+      // A re-attached, overwritten file must not reuse the previous turn's render.
+      ...(images.length && { imageRevision: `turn-${++userImageTurns}`, images })
+    },
+    deps.appendMessage
+  )
+}
+
 function beginOwnedTurn(
   deps: SubmitPromptDeps,
   text: string,
@@ -89,17 +103,7 @@ function beginOwnedTurn(
   deps.setLastUserMsg(text)
 
   if (show) {
-    const shown = displayOverride || displayText
-    const pastes = takePastes(text)
-
-    deps.appendMessage({
-      role: 'user',
-      text: shown,
-      ...(pastes?.display === shown && { pastes: pastes.pastes }),
-      // Each sent turn is its own revision: the legacy attach path keeps the user's own file path,
-      // so a re-attached, overwritten file must not reuse the previous turn's render.
-      ...(images.length && { imageRevision: `turn-${++userImageTurns}`, images })
-    })
+    showInput(deps, text, displayOverride || displayText, images)
   }
 
   patchUiState({ busy: true, status: 'running…' })
@@ -421,6 +425,13 @@ export function submitPrompt(
       }
 
       return
+    }
+
+    // A live correction has a send point. A deferred prompt still gets its
+    // one bubble when the authority starts it, not while it waits in the queue.
+    if (opts.behindTurn && item?.controlMethod && focused() && show) {
+      showInput(deps, text, displayOverride || displayText)
+      markBubbleShown(item.submissionId)
     }
 
     retireCanonicalControls(deps.gw, sid)

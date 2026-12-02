@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import logging
 
+from hermes_cli.toolset_scope import toolset_allowed_for_platform
+
 logger = logging.getLogger(__name__)
 
 
@@ -25,9 +27,9 @@ def profile_enabled_toolsets(config: dict) -> list[str] | None:
 
 def _profile_tool_names(config: dict, selected: list[str]) -> set[str]:
     from agent.skill_utils import parse_config_string_list
-    from model_tools import _apply_toolset_selection
-    from tools.mcp_tool_common import mcp_server_enabled
+    from tools.mcp.common import mcp_server_enabled
     from tools.registry import registry
+    from tools.toolsets import _apply_toolset_selection
 
     tools: set[str] = set()
     _apply_toolset_selection(tools, selected, quiet_mode=True, disable=False)
@@ -54,7 +56,7 @@ def restrict_profile_tool_names(tools: set[str]) -> set[str]:
 def profile_allows_toolset(name: str) -> bool:
     """Gate post-registry tool families (memory providers and context engines) too."""
     from hermes_cli.config import load_config_readonly
-    from toolsets import resolve_toolset
+    from tools.toolsets import resolve_toolset
 
     config = load_config_readonly()
     selected = profile_enabled_toolsets(config)
@@ -69,22 +71,18 @@ def profile_allows_toolset(name: str) -> bool:
 def resolve_profile_toolsets(config: dict, platform: str, selected: list[str]) -> set[str]:
     """Reuse platform expansion, then remove implicit plugin/MCP/native additions.
 
-    Resolve with the allowlist unset in a copy to avoid recursion and preserve the
-    caller's document. Tool membership, not just labels, handles composite bundles.
+    Tool membership, not just labels, handles composite bundles.
     """
-    from hermes_cli import tools_config as tc
-    from toolsets import resolve_toolset
+    from tools.toolsets import _resolve_platform_toolsets, enabled_mcp_server_names, resolve_toolset
 
     if not selected:
         return set()
-    requested = [name for name in selected if tc._toolset_allowed_for_platform(name, platform)]
-    scoped = {**config, "agent": {**(config.get("agent") or {}), "enabled_toolsets": None},
-              "platform_toolsets": {platform: requested}}
-    resolved = tc._get_platform_tools(scoped, platform, include_default_mcp_servers=False)
+    requested = [name for name in selected if toolset_allowed_for_platform(name, platform)]
+    resolved = _resolve_platform_toolsets(config, platform, requested, include_default_mcp_servers=False)
     allowed = _profile_tool_names(config, requested)
     # A configured MCP server's canonical mcp-<name> and bare alias select the same server,
     # including before discovery has registered any schemas.
-    known_servers = tc.enabled_mcp_server_names(config) | set(config.get("mcp_servers") or {})
+    known_servers = enabled_mcp_server_names(config) | set(config.get("mcp_servers") or {})
     explicit = set(requested) | {name[4:] for name in requested
                                  if name.startswith("mcp-") and name not in known_servers and name[4:] in known_servers}
     return {name for name in resolved if name in explicit

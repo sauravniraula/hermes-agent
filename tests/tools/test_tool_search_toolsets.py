@@ -5,8 +5,10 @@ import json
 import pytest
 
 from hermes_cli.config import atomic_config_write
+from tools.deferral import BRIDGE_TOOL_NAMES, ToolSearchConfig, assemble_tool_defs
 from tools.registry import registry
-from tools.tool_search import BRIDGE_TOOL_NAMES, ToolSearchConfig, assemble_tool_defs
+from tools.schemas import get_tool_definitions
+from tools.toolsets import TOOLSETS
 
 
 def _names(result):
@@ -23,9 +25,7 @@ def _names(result):
     ],
 )
 def test_whole_file_toolset_changes_disclosure(selection, visible):
-    import model_tools
-
-    defs = model_tools.get_tool_definitions(
+    defs = get_tool_definitions(
         enabled_toolsets=["file", "terminal"], quiet_mode=True, skip_tool_search_assembly=True,
     )
     result = assemble_tool_defs(defs, config=ToolSearchConfig.from_raw(selection))
@@ -35,8 +35,6 @@ def test_whole_file_toolset_changes_disclosure(selection, visible):
 
 @pytest.mark.parametrize("policy_key", ["eager_toolsets", "defer_toolsets"])
 def test_late_members_of_plugin_toolset_follow_the_same_policy(policy_key):
-    import model_tools
-
     config = ToolSearchConfig.from_raw({policy_key: ["disclosure-plugin"]})
     registered = []
     try:
@@ -47,7 +45,7 @@ def test_late_members_of_plugin_toolset_follow_the_same_policy(policy_key):
                 handler=lambda args, **kwargs: json.dumps({"ok": True}),
             )
             registered.append(name)
-            defs = model_tools.get_tool_definitions(
+            defs = get_tool_definitions(
                 enabled_toolsets=["file", "disclosure-plugin"], quiet_mode=True, skip_tool_search_assembly=True,
             )
             result = assemble_tool_defs(defs, config=config)
@@ -60,25 +58,20 @@ def test_late_members_of_plugin_toolset_follow_the_same_policy(policy_key):
 
 
 def test_disclosure_toolsets_never_enable_globally_disabled_toolsets(tmp_path, monkeypatch):
-    import model_tools
-
     monkeypatch.setenv("HERMES_HOME", str(tmp_path))
     atomic_config_write(tmp_path / "config.yaml", {
         "agent": {"enabled_toolsets": ["file"], "disabled_toolsets": ["file"]},
         "tools": {"tool_search": {"eager_toolsets": ["file", "terminal"]}},
     })
-    assert model_tools.get_tool_definitions(enabled_toolsets=["file", "terminal"], quiet_mode=True) == []
+    assert get_tool_definitions(enabled_toolsets=["file", "terminal"], quiet_mode=True) == []
 
 
 @pytest.mark.parametrize("key", ["eager_toolsets", "defer_toolsets"])
 def test_composite_includes_apply_to_every_member(monkeypatch, key):
-    import model_tools
-    import toolsets
-
-    monkeypatch.setitem(toolsets.TOOLSETS, "disclosure-bundle", {
+    monkeypatch.setitem(TOOLSETS, "disclosure-bundle", {
         "description": "File tools via an included toolset", "tools": [], "includes": ["file"],
     })
-    defs = model_tools.get_tool_definitions(
+    defs = get_tool_definitions(
         enabled_toolsets=["file", "terminal"], quiet_mode=True, skip_tool_search_assembly=True,
     )
     result = assemble_tool_defs(defs, config=ToolSearchConfig.from_raw({key: ["disclosure-bundle"]}))
@@ -88,9 +81,7 @@ def test_composite_includes_apply_to_every_member(monkeypatch, key):
 
 @pytest.mark.parametrize("bad", ["file", [1], {"file"}, ("file",)])
 def test_invalid_defer_toolset_policy_warns_and_preserves_legacy_behavior(bad, caplog):
-    import model_tools
-
-    defs = model_tools.get_tool_definitions(
+    defs = get_tool_definitions(
         enabled_toolsets=["file", "terminal"], quiet_mode=True, skip_tool_search_assembly=True,
     )
     result = assemble_tool_defs(defs, config=ToolSearchConfig.from_raw({"defer_toolsets": bad}))

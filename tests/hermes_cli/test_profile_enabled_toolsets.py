@@ -6,8 +6,9 @@ from types import SimpleNamespace
 import pytest
 
 from hermes_cli.config import atomic_config_write, load_config_readonly
-from hermes_cli.tools_config import _get_platform_tools, _platform_toolsets_explicitly_saved
+from hermes_cli.tools_config import _platform_toolsets_explicitly_saved
 from tools.registry import registry
+from tools.toolsets import _get_platform_tools
 
 
 @pytest.mark.parametrize("platform", ["cli", "tui", "desktop", "telegram", "discord", "slack", "cron"])
@@ -61,26 +62,26 @@ def policy_config(tmp_path, monkeypatch):
 
 @pytest.mark.parametrize("selection", [None, ["hermes-cli"], ["coding"], ["file", "terminal"]])
 def test_real_yaml_loader_caps_composites_and_caller_selections(policy_config, selection):
-    import model_tools
+    from tools.schemas import get_tool_definitions
 
     config = policy_config(["file", "terminal"], disabled=["terminal"])
     assert _get_platform_tools(config, "cli") == {"file"}
-    defs = model_tools.get_tool_definitions(enabled_toolsets=selection, quiet_mode=True)
+    defs = get_tool_definitions(enabled_toolsets=selection, quiet_mode=True)
     assert {td["function"]["name"] for td in defs} == {"read_file", "write_file", "patch", "search_files"}
     # A narrower caller selection must not be widened to the whole profile list.
-    assert model_tools.get_tool_definitions(enabled_toolsets=["terminal"], quiet_mode=True) == []
+    assert get_tool_definitions(enabled_toolsets=["terminal"], quiet_mode=True) == []
 
 
 def test_empty_profile_allowlist_blocks_even_explicit_caller_toolsets(policy_config):
-    import model_tools
+    from tools.schemas import get_tool_definitions
 
     policy_config([])
-    assert model_tools.get_tool_definitions(enabled_toolsets=["hermes-cli"], quiet_mode=True) == []
-    assert model_tools.get_tool_definitions(quiet_mode=True) == []
+    assert get_tool_definitions(enabled_toolsets=["hermes-cli"], quiet_mode=True) == []
+    assert get_tool_definitions(quiet_mode=True) == []
 
 
 def test_profile_allowlist_is_scoped_to_the_current_home(tmp_path, monkeypatch):
-    import model_tools
+    from tools.schemas import get_tool_definitions
 
     for name, selected in [("a", ["file"]), ("b", [])]:
         home = tmp_path / name
@@ -88,12 +89,13 @@ def test_profile_allowlist_is_scoped_to_the_current_home(tmp_path, monkeypatch):
         atomic_config_write(home / "config.yaml", {"agent": {"enabled_toolsets": selected}})
     for name, expected in [("a", {"read_file", "write_file", "patch", "search_files"}), ("b", set()), ("a", {"read_file", "write_file", "patch", "search_files"})]:
         monkeypatch.setenv("HERMES_HOME", str(tmp_path / name))
-        defs = model_tools.get_tool_definitions(enabled_toolsets=["hermes-cli"], quiet_mode=True)
+        defs = get_tool_definitions(enabled_toolsets=["hermes-cli"], quiet_mode=True)
         assert {td["function"]["name"] for td in defs} == expected
 
 
 def test_late_plugin_and_mcp_registration_cannot_escape_allowlist(policy_config):
-    import model_tools
+    from tools.calls import handle_function_call
+    from tools.schemas import get_tool_definitions
 
     policy_config(["file"], tools={"tool_search": {"enabled": "auto", "eager_toolsets": []}})
     for name, toolset in [("profile_policy_plugin", "profile-policy-plugin"), ("mcp__profile_policy__fetch", "mcp-profile-policy")]:
@@ -103,13 +105,13 @@ def test_late_plugin_and_mcp_registration_cannot_escape_allowlist(policy_config)
             handler=lambda args, **kwargs: json.dumps({"ok": True}),
         )
     try:
-        defs = model_tools.get_tool_definitions(
+        defs = get_tool_definitions(
             enabled_toolsets=["file", "profile-policy-plugin", "mcp-profile-policy"],
             quiet_mode=True, skip_tool_search_assembly=True,
         )
         assert {td["function"]["name"] for td in defs} == {"read_file", "write_file", "patch", "search_files"}
         for name in ["profile_policy_plugin", "mcp__profile_policy__fetch"]:
-            blocked = json.loads(model_tools.handle_function_call(
+            blocked = json.loads(handle_function_call(
                 "tool_call", {"name": name, "arguments": {}},
                 enabled_toolsets=["file", "profile-policy-plugin", "mcp-profile-policy"],
             ))
@@ -129,7 +131,7 @@ def test_memory_provider_gate_honors_profile_allowlist(policy_config):
 
 @pytest.mark.parametrize("server_enabled", [False, True])
 def test_explicit_plugin_and_mcp_opt_in_respects_availability(policy_config, server_enabled):
-    import model_tools
+    from tools.schemas import get_tool_definitions
 
     rows = [("policy_plugin_call", "policy-plugin", None),
             ("mcp__policy_notes__fetch", "mcp-policy-notes", None),
@@ -145,7 +147,7 @@ def test_explicit_plugin_and_mcp_opt_in_respects_availability(policy_config, ser
         policy_config(["policy-plugin", "policy-notes"], mcp_servers={
             "policy-notes": {"command": "unused", "enabled": server_enabled},
         })
-        defs = model_tools.get_tool_definitions(quiet_mode=True)
+        defs = get_tool_definitions(quiet_mode=True)
         expected = {"policy_plugin_call", "mcp__policy_notes__fetch"} if server_enabled else {"policy_plugin_call"}
         assert {td["function"]["name"] for td in defs} == expected
     finally:
@@ -166,7 +168,7 @@ def test_only_explicit_enabled_mcp_server_is_selected(name, server_enabled):
 @pytest.mark.parametrize("allowed", [["file"], ["context_engine"]])
 def test_context_engine_injection_and_refresh_honor_allowlist(policy_config, allowed):
     from agent.agent_init import _inject_context_engine_tools
-    from tools.mcp_tool_agent import _reinject_post_build_tools
+    from agent.tool_snapshot import _reinject_post_build_tools
 
     policy_config(allowed)
     schema = {"name": "policy_context_lookup", "description": "Look up context.", "parameters": {"type": "object", "properties": {}}}

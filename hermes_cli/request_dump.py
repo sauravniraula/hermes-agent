@@ -39,9 +39,9 @@ def _build_agent(platform: str, model: str | None, provider: str | None):
     from hermes_cli.config import load_config
     from hermes_cli.mcp_startup import ensure_mcp_discovery_before_agent_build
     from hermes_cli.runtime_provider import resolve_runtime_provider
-    from hermes_cli.tools_config import _get_platform_tools
     from hermes_constants import resolve_reasoning_config
     from run_agent import AIAgent
+    from tools.toolsets import _get_platform_tools
     import logging
 
     cfg = load_config()

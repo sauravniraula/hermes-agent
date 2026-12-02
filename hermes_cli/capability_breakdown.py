@@ -20,9 +20,9 @@ def _tokens(value: Any) -> int:
 def compute_tools_breakdown(platform: str = "cli") -> dict:
     from hermes_cli.config import load_config
     from hermes_cli.mcp_startup import ensure_mcp_discovery_before_agent_build
-    from hermes_cli.tools_config import _get_platform_tools
-    from model_tools import get_tool_definitions
     from hermes_cli.prompt_size import _build_inspection_agent
+    from tools.schemas import get_tool_definitions
+    from tools.toolsets import _get_platform_tools
 
     with platform_scope(platform):
         cfg = load_config()
@@ -119,9 +119,8 @@ def compute_skills_breakdown(platform: str = "cli") -> dict:
     from agent.runtime_cwd import resolve_context_cwd
     from hermes_cli.config import load_config
     from hermes_cli.plugins import get_plugin_manager
-    from hermes_cli.tools_config import _get_platform_tools
     from tools.skills_tool import _skill_catalog, skills_list
-    from toolsets import resolve_toolset
+    from tools.toolsets import _get_platform_tools, resolve_toolset
 
     with platform_scope(platform):
         listing = json.loads(skills_list())
