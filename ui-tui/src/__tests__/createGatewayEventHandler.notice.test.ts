@@ -69,6 +69,46 @@ describe('createGatewayEventHandler', () => {
     patchUiState({ showReasoning: true })
   })
 
+  describe('/btw answers', () => {
+    const answer = {
+      payload: { question: 'status?', task_id: 'btw_1', text: 'Still running.' },
+      type: 'btw.complete'
+    } as const
+    const answerText = '[btw "status?"] Still running.'
+
+    it('appends at receipt time after existing output and before subsequent output', () => {
+      const appended: Msg[] = []
+      const ctx = buildCtx(appended)
+      ctx.system.sys.mockImplementation((text: string) => appended.push({ role: 'system', text }))
+      const onEvent = createGatewayEventHandler(ctx)
+
+      onEvent({ payload: {}, type: 'message.start' })
+      onEvent({ payload: { text: 'Before the side answer.' }, type: 'message.delta' })
+      onEvent(answer)
+
+      expect(appended).toEqual([])
+      expect(getTurnState().streamSegments.map(msg => msg.text)).toEqual(['Before the side answer.', answerText])
+
+      onEvent({ payload: { text: ' After the side answer.' }, type: 'message.delta' })
+      onEvent({ payload: { text: 'Before the side answer. After the side answer.' }, type: 'message.complete' })
+
+      expect(appended.map(msg => msg.text)).toEqual(['Before the side answer.', answerText, 'After the side answer.'])
+    })
+
+    it('keeps an already displayed side answer if the main turn fails', () => {
+      const appended: Msg[] = []
+      const onEvent = createGatewayEventHandler(buildCtx(appended))
+
+      onEvent({ payload: {}, type: 'message.start' })
+      onEvent({ payload: { text: 'Discarded main output.' }, type: 'message.delta' })
+      onEvent(answer)
+      onEvent({ payload: { message: 'main turn failed' }, type: 'error' })
+
+      expect(appended.map(msg => msg.text)).toEqual([answerText])
+      expect(getTurnState().streamSegments).toEqual([])
+    })
+  })
+
   // ── Credits notice (Strategy B) ──────────────────────────────────────
   describe('credits notice', () => {
     it('shows a notice immediately when idle (no turn in flight)', () => {

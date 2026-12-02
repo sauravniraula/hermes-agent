@@ -1691,7 +1691,14 @@ export function createGatewayEventHandler(ctx: GatewayEventHandlerContext): (ev:
           return
         }
 
-        sys(`[btw${ev.payload.question ? ` "${ev.payload.question}"` : ''}] ${ev.payload.text}`)
+        turnController.appendLiveRow(
+          {
+            kind: 'side-answer',
+            role: 'system',
+            text: `[btw${ev.payload.question ? ` "${ev.payload.question}"` : ''}] ${ev.payload.text}`
+          },
+          appendMessage
+        )
 
         return
 

@@ -181,6 +181,38 @@ it('renders tools already on screen above the input and newly started tools belo
   }
 })
 
+it('renders a received side answer even when live progress details are hidden', () => {
+  patchUiState({ busy: true })
+  turnController.recordMessageDelta({ text: 'Already displayed' })
+  turnController.appendLiveRow({ kind: 'side-answer', role: 'system', text: '[btw] Still running.' }, vi.fn())
+
+  const stdout = Object.assign(new PassThrough(), { columns: 100, isTTY: false, rows: 30 })
+  let output = ''
+  stdout.on('data', chunk => {
+    output += chunk.toString()
+  })
+  const ink = renderSync(
+    <StreamingAssistant
+      cols={100}
+      detailsMode="hidden"
+      detailsModeCommandOverride={false}
+      progress={{ showProgressArea: false }}
+    />,
+    {
+      patchConsole: false,
+      stderr: new PassThrough() as never,
+      stdin: new PassThrough() as never,
+      stdout: stdout as never
+    }
+  )
+  try {
+    expect(output).toMatch(/Already displayed[\s\S]*\[btw\] Still running\./)
+  } finally {
+    ink.unmount()
+    ink.cleanup()
+  }
+})
+
 it('keeps submitted rows when the failed turn discards unsealed output', () => {
   const app = mount()
   const command = '/btw keep this visible'
