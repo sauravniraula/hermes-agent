@@ -557,6 +557,7 @@ function handleVoiceTranscript(
 }
 
 interface ErrorEventSinks {
+  appendMessage: GatewayEventHandlerContext['transcript']['appendMessage']
   panel: GatewayEventHandlerContext['transcript']['panel']
   setStatus: (status: string) => void
   sys: GatewayEventHandlerContext['system']['sys']
@@ -565,7 +566,7 @@ interface ErrorEventSinks {
 function handleErrorEvent(
   payload: Extract<AnyGatewayEvent, { type: 'error' }>['payload'],
   versionedGenericError: boolean,
-  { panel, setStatus, sys }: ErrorEventSinks
+  { appendMessage, panel, setStatus, sys }: ErrorEventSinks
 ): void {
   // Build/RPC failures are not authority to settle a versioned turn.
   if (versionedGenericError) {
@@ -576,7 +577,7 @@ function handleErrorEvent(
 
   const message = String(payload?.message || t('gatewayMsg.error.unknown'))
 
-  turnController.recordError(message)
+  turnController.recordError(message, appendMessage)
   flashPet('failed')
 
   turnController.pushActivity(message, 'error')
@@ -1916,6 +1917,7 @@ export function createGatewayEventHandler(ctx: GatewayEventHandlerContext): (ev:
 
       case 'error':
         handleErrorEvent(ev.payload, genericError && current?.execution_generation !== undefined, {
+          appendMessage,
           panel,
           setStatus,
           sys

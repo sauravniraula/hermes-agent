@@ -46,11 +46,27 @@ export const StreamingAssistant = memo(function StreamingAssistant({
   // back into settled history (prevMsg). Tracking the predecessor rather than
   // the live text is what keeps the streaming block from jumping when it
   // flushes into a settled segment.
-  const blocks: LiveBlock[] = groupedSegments(streamSegments).map((msg, i) => ({ key: `seg:${i}`, msg }))
+  const blocks: LiveBlock[] = []
+  const remainingTools = new Map(activeTools.map(tool => [tool.id, tool]))
 
-  if (activeTools.length) {
-    blocks.push({ key: 'active-tools', msg: { kind: 'trail', role: 'system', text: '' }, tools: activeTools })
+  const pushTools = (key: string, tools: ActiveTool[]) => {
+    if (tools.length) {
+      blocks.push({ key, msg: { kind: 'trail', role: 'system', text: '' }, tools })
+    }
   }
+
+  groupedSegments(streamSegments).forEach((msg, i) => {
+    const tools = (msg.liveToolIds ?? []).flatMap(id => {
+      const tool = remainingTools.get(id)
+      remainingTools.delete(id)
+
+      return tool ? [tool] : []
+    })
+
+    pushTools(`active-tools:${i}`, tools)
+    blocks.push({ key: `seg:${i}`, msg })
+  })
+  pushTools('active-tools', [...remainingTools.values()])
 
   if (showStreamingArea) {
     blocks.push({

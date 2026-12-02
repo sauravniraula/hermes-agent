@@ -164,7 +164,7 @@ export function useSubmission(opts: UseSubmissionOptions) {
   const shellExec = useCallback(
     (cmd: string, destination = captureDestination(), item?: QueueItem) => {
       const focused = () => isCurrentDestination(destination)
-      appendMessage({ role: 'user', text: `!${cmd}` })
+      turnController.appendInputRow({ role: 'user', text: `!${cmd}` }, appendMessage)
       patchUiState({ busy: true, status: 'running…' })
 
       gw.request<ShellExecResponse>('shell.exec', { command: cmd, session_id: destination.sid })
@@ -389,7 +389,7 @@ export function useSubmission(opts: UseSubmissionOptions) {
       if (looksLikeSlashCommand(full)) {
         const slash = prepareSlashSubmission(full, submissionTokens)
 
-        appendMessage({ kind: 'slash', role: 'system', text: slash.display })
+        turnController.appendInputRow({ kind: 'slash', role: 'system', text: slash.display }, appendMessage)
         composerActions.pushHistory(toHistory)
 
         const parsed = parseSlashCommand(full)

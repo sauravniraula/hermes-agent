@@ -172,6 +172,8 @@ export interface Msg {
   // reasoning segments from earlier in the turn carry no flag, so the TUI can
   // tell "the reasoning happening right now" apart from finished blocks.
   isLiveReasoning?: boolean
+  /** Live tool cards that were already visible when this input was sent. */
+  liveToolIds?: string[]
   thinkingTokens?: number
   toolTokens?: number
   tools?: string[]
