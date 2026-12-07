@@ -171,6 +171,11 @@ def _display_raw() -> dict:
     return _load_cfg().get("display") or {}
 
 
+def _default_skin_name() -> str:
+    from hermes_cli.skin_engine import default_skin_name
+    return default_skin_name()
+
+
 def _display_word(key: str, default: str, allowed) -> str:
     """Normalised ``display.<key>``; unknown/garbage values read back as ``default``."""
     raw = str(_display_raw().get(key, default) or "").strip().lower()
@@ -261,7 +266,7 @@ _CONFIG_GETTERS = {
     "project": _cfg_get_project,
     "full": lambda params: {"config": _load_cfg()},
     "prompt": lambda params: {"prompt": _load_cfg().get("custom_prompt", "")},
-    "skin": lambda params: {"value": _display_raw().get("skin", "default")},
+    "skin": lambda params: {"value": _display_raw().get("skin") or _default_skin_name()},
     # Normalised like the TUI renders it (frontend falls back to the default for the same inputs).
     "indicator": lambda params: {
         "value": _display_word("tui_status_indicator", DEFAULT_INDICATOR_STYLE, INDICATOR_STYLES)},
@@ -274,7 +279,7 @@ _CONFIG_GETTERS = {
     "approvals.mode": lambda params: {"value": _load_approval_mode()},
     "details_mode": lambda params: {"value": _display_word("details_mode", "collapsed", _DETAIL_MODES)},
     "thinking_mode": _cfg_get_thinking_mode,
-    "density": lambda params: {"value": "on" if bool(_display_raw().get("tui_compact", False)) else "off"},
+    "density": lambda params: {"value": "on" if bool(_display_raw().get("tui_compact", True)) else "off"},
     "theme": lambda params: {"value": _display_word("tui_theme", "auto", {"auto", "light", "dark"})},
     "statusbar": lambda params: {"value": _coerce_statusbar(_display_cfg().get("tui_statusbar", "top"))},
     "focus": lambda params: {"value": "on" if bool(_display_cfg().get("focus_view", False)) else "off",

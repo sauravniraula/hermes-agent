@@ -18,6 +18,15 @@ def oneshot(monkeypatch):
     monkeypatch.setenv("HERMES_SINGLE_QUERY_SESSION", "1")
 
 
+@pytest.fixture(autouse=True)
+def _tool_search_off(monkeypatch):
+    """Tool membership, not disclosure: Tool Search off keeps the whole surface eager whatever
+    ``tools.tool_search.eager_toolsets`` defaults to."""
+    from tools import deferral
+
+    monkeypatch.setattr(deferral, "load_config", lambda: deferral.ToolSearchConfig.from_raw({"enabled": "off"}))
+
+
 def _tools(*names):
     return [{"type": "function", "function": {"name": n}} for n in names]
 

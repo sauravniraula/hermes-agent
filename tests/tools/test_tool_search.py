@@ -394,8 +394,13 @@ class TestBridgeDispatch:
         assert "available_sources" not in result
 
 
-    def test_resolve_underlying_call_parses_object_args(self):
+    def test_resolve_underlying_call_parses_object_args(self, monkeypatch):
+        from tools import deferral
         from tools.deferral import resolve_underlying_call
+        # Legacy disclosure policy (no eager allowlist): only MCP/plugin tools and the curated defer
+        # list defer, so an unknown name is not deferrable. With an eager allowlist (the default
+        # since file+terminal-only eager) every non-eager name defers and dispatch rejects it instead.
+        monkeypatch.setattr(deferral, "load_config_readonly", lambda: deferral.ToolSearchConfig.from_raw({}))
         _name, _args, err = resolve_underlying_call({
             "name": "unknown_xxx",
             "arguments": {"foo": "bar"},

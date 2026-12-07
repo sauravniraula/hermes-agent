@@ -467,11 +467,22 @@ def get_active_skin_name() -> str:
     return _active_skin_name
 
 
+def default_skin_name() -> str:
+    """``display.skin`` from DEFAULT_CONFIG — the skin for a config that doesn't name one. Raw user-config
+    readers (Ink TUI, tui_gateway) never see the DEFAULT_CONFIG merge, so they fall back through here."""
+    try:
+        from hermes_cli.config_defaults import DEFAULT_CONFIG
+        name = (DEFAULT_CONFIG.get("display") or {}).get("skin")
+        return name.strip() if isinstance(name, str) and name.strip() else "default"
+    except Exception:
+        return "default"
+
+
 def init_skin_from_config(config: dict) -> None:
     """Initialize the active skin from CLI config at startup."""
     display = config.get("display") or {}
-    skin_name = display.get("skin", "default") if isinstance(display, dict) else "default"
-    set_active_skin(skin_name.strip() if isinstance(skin_name, str) and skin_name.strip() else "default")
+    skin_name = display.get("skin") if isinstance(display, dict) else None
+    set_active_skin(skin_name.strip() if isinstance(skin_name, str) and skin_name.strip() else default_skin_name())
 
 
 def _active_branding(key: str, fallback: str) -> str:
