@@ -33,7 +33,7 @@ import { AgentsOverlay } from './agentsOverlay.js'
 import { LiveAgentsPanel } from './agentsPanel.js'
 import { GoodVibesHeart, StatusRule, StickyPromptTracker, TranscriptScrollbar } from './appChrome.js'
 import { FloatingOverlays, PromptZone } from './appOverlays.js'
-import { Banner, Panel, SessionPanel } from './branding.js'
+import { Panel, SessionPanel } from './branding.js'
 import { HalfBlockImage, KittyImage } from './cellImage.js'
 import { FpsOverlay } from './fpsOverlay.js'
 import { GoalBar } from './goalBar.js'
@@ -218,19 +218,17 @@ const TranscriptPane = memo(function TranscriptPane({
           )}
 
           {row.msg.kind === 'intro' ? (
-            row.msg.info && (
+            // Rendered once info arrives so the native terminal-flow commit never captures an empty card.
+            row.msg.info ? (
               <Box flexDirection="column" paddingTop={1}>
-                <Banner maxWidth={Math.max(1, composer.cols - 2)} t={ui.theme} />
-
                 <SessionPanel
-                  expandMcpByDefault={nativeMode}
                   info={row.msg.info}
                   maxWidth={Math.max(1, composer.cols - 2)}
                   sid={sessionLabel(ui.sid)}
                   t={ui.theme}
                 />
               </Box>
-            )
+            ) : null
           ) : row.msg.kind === 'panel' && row.msg.panelData ? (
             <Panel sections={row.msg.panelData.sections} t={ui.theme} title={row.msg.panelData.title} />
           ) : (

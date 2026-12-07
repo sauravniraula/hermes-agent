@@ -1506,6 +1506,9 @@ def _session_info(agent, session: dict | None = None) -> dict:
                 name = t["function"]["name"]
                 info["tools"].setdefault(get_toolset_for_tool(name) or "other", []).append(name)
         with contextlib.suppress(Exception):
+            from agent.prompt_inventory import agent_prompt_inventory
+            info["prompt_inventory"] = agent_prompt_inventory(agent)
+        with contextlib.suppress(Exception):
             from hermes_cli.banner import get_available_skills
             info["skills"] = get_available_skills()
     info["mcp_servers"] = []

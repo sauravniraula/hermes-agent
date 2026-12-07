@@ -72,6 +72,28 @@ class McpServerStatus(OpenModel):
     error: str | None = None
 
 
+class ToolsetPromptStatus(OpenModel):
+    """One enabled toolset: ``tools`` in total, ``eager`` of them sent directly (the rest deferred)."""
+
+    name: str = ""
+    tools: int = 0
+    eager: int = 0
+
+
+class PromptInventory(OpenModel):
+    """``agent/prompt_inventory.py::prompt_inventory`` — what the model sees up front (startup panel)."""
+
+    toolsets: list[ToolsetPromptStatus] = Field(default_factory=list)
+    eager_tools: int = 0
+    deferred_tools: int = 0
+    # Deferred catalog embedded in the tool_search description (tools.tool_search.listing).
+    deferred_listed: bool = False
+    # ``<available_skills>`` index in the system prompt (skill tools eager).
+    skills_listed: bool = False
+    # ``skills.auto_load`` skills pinned into the system prompt.
+    skills_pinned: list[str] = Field(default_factory=list)
+
+
 class SessionLiveInfo(OpenModel):
     """``tui_gateway/server.py::_session_info`` — the ``session.info`` event and the ``info`` field of
     ``session.create`` / ``session.resume`` / ``session.activate`` results."""
@@ -105,6 +127,7 @@ class SessionLiveInfo(OpenModel):
     usage: Usage | None = None
     profile_name: str | None = None
     mcp_servers: list[McpServerStatus] = Field(default_factory=list)
+    prompt_inventory: PromptInventory | None = None
     system_prompt: str | None = None
     credential_warning: str | None = None
     lazy: bool | None = None

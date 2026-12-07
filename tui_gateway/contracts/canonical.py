@@ -14,7 +14,7 @@ from typing import Literal
 from pydantic import Field
 
 from .base import JsonValue, Params, Result
-from .common import McpServerStatus, OpenModel, PlanGauge, ProfileParams, ProjectRef, Usage
+from .common import McpServerStatus, OpenModel, PlanGauge, ProfileParams, ProjectRef, PromptInventory, Usage
 from .events import SkinPayload
 from .groups_bot_relay import (
     GroupsPeerInviteResult, GroupsPeerRegisterResult, GroupsPeerRevokeResult, RoomParams, RoomTaskReceipt,
@@ -161,6 +161,7 @@ class SessionInventoryFields(Result):
     tools: dict[str, list[str]] | None = None
     skills: dict[str, list[str]] | None = None
     mcp_servers: list[McpServerStatus] | None = None
+    prompt_inventory: PromptInventory | None = None
     version: str | None = None
     release_date: str | None = None
     update_behind: JsonValue | None = None

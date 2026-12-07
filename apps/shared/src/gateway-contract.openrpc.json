@@ -10619,6 +10619,17 @@
             "default": null,
             "title": "Mcp Servers"
           },
+          "prompt_inventory": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PromptInventory"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
           "version": {
             "anyOf": [
               {
@@ -11491,6 +11502,17 @@
             ],
             "default": null,
             "title": "Mcp Servers"
+          },
+          "prompt_inventory": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PromptInventory"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
           },
           "version": {
             "anyOf": [
@@ -34593,6 +34615,48 @@
         "title": "PromptCancelParams",
         "type": "object"
       },
+      "PromptInventory": {
+        "additionalProperties": true,
+        "description": "``agent/prompt_inventory.py::prompt_inventory`` \u2014 what the model sees up front (startup panel).",
+        "properties": {
+          "toolsets": {
+            "items": {
+              "$ref": "#/components/schemas/ToolsetPromptStatus"
+            },
+            "title": "Toolsets",
+            "type": "array"
+          },
+          "eager_tools": {
+            "default": 0,
+            "title": "Eager Tools",
+            "type": "integer"
+          },
+          "deferred_tools": {
+            "default": 0,
+            "title": "Deferred Tools",
+            "type": "integer"
+          },
+          "deferred_listed": {
+            "default": false,
+            "title": "Deferred Listed",
+            "type": "boolean"
+          },
+          "skills_listed": {
+            "default": false,
+            "title": "Skills Listed",
+            "type": "boolean"
+          },
+          "skills_pinned": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Skills Pinned",
+            "type": "array"
+          }
+        },
+        "title": "PromptInventory",
+        "type": "object"
+      },
       "PromptReceiptParams": {
         "additionalProperties": false,
         "properties": {
@@ -39707,6 +39771,17 @@
             "title": "Mcp Servers",
             "type": "array"
           },
+          "prompt_inventory": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PromptInventory"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
           "system_prompt": {
             "anyOf": [
               {
@@ -40726,6 +40801,17 @@
             },
             "title": "Mcp Servers",
             "type": "array"
+          },
+          "prompt_inventory": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PromptInventory"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
           },
           "system_prompt": {
             "anyOf": [
@@ -48027,6 +48113,29 @@
           "name"
         ],
         "title": "ToolsetEntry",
+        "type": "object"
+      },
+      "ToolsetPromptStatus": {
+        "additionalProperties": true,
+        "description": "One enabled toolset: ``tools`` in total, ``eager`` of them sent directly (the rest deferred).",
+        "properties": {
+          "name": {
+            "default": "",
+            "title": "Name",
+            "type": "string"
+          },
+          "tools": {
+            "default": 0,
+            "title": "Tools",
+            "type": "integer"
+          },
+          "eager": {
+            "default": 0,
+            "title": "Eager",
+            "type": "integer"
+          }
+        },
+        "title": "ToolsetPromptStatus",
         "type": "object"
       },
       "ToolsetRow": {

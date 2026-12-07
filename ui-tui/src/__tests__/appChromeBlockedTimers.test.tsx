@@ -244,7 +244,7 @@ afterEach(() => {
   resetUiState()
 })
 
-it('shows the banner and MCP server details above the composer in native mode', () => {
+it('shows the startup card and MCP server details above the composer in native mode', () => {
   mode.native = true
   patchUiState({ mouseTracking: 'off', sid: 'sid-1', status: 'ready' })
 
@@ -272,14 +272,15 @@ it('shows the banner and MCP server details above the composer in native mode', 
     { interactive: true }
   ).output()
 
-  expect(screen).toMatch(/Messenger of the Digital Gods[\s\S]*MCP Servers \(1\) connected/)
-  expect(screen).toMatch(/example-search\s*\[stdio\]:\s*2 tools/)
-  expect(screen).toMatch(/example-files\s*\[stdio\]:\s*disabled[\s\S]*❯/)
+  // The card lists MCP servers inline (no accordion to click in native scrollback).
+  expect(screen).toMatch(/Hermes Agent[\s\S]*MCP\s+example-search[\s\u00a0]2 · example-files[\s\u00a0]disabled/)
+  expect(screen).toMatch(/\(1 MCP connected\)[\s\S]*❯/)
 })
 
 it('only shows startup status until the first welcome panel can use the resolved skin', async () => {
   mode.native = true
-  const banner = 'Messenger of the Digital Gods'
+  // The startup card's brand line; it must not appear before the session's info (and skin) arrive.
+  const banner = 'Hermes Agent'
   const pending = { kind: 'intro', role: 'system', text: '' } as const
 
   const layout = (intro: typeof pending | ReturnType<typeof introMsg>) => (
