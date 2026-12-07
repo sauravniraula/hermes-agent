@@ -15,6 +15,15 @@ import pytest
 LIVE_CONTROL = {"action", "subagent_id", "message"}
 
 
+@pytest.fixture(autouse=True)
+def _tool_search_off(monkeypatch):
+    """These tests check which tools a session has, not how they are disclosed: Tool Search off keeps the
+    whole surface eager whatever ``tools.tool_search.eager_toolsets`` defaults to."""
+    from tools import deferral
+
+    monkeypatch.setattr(deferral, "load_config", lambda: deferral.ToolSearchConfig.from_raw({"enabled": "off"}))
+
+
 def _built_agent(monkeypatch, oneshot: bool, disabled=None):
     from agent.agent_init import _load_tools
 

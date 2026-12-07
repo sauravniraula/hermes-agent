@@ -44,7 +44,7 @@ def _toggles():
 
     return {
         'density': ('tui_compact', {'on': True, 'off': False},
-                    lambda d: not bool(d.get('tui_compact', False)), on_off),
+                    lambda d: not bool(d.get('tui_compact', True)), on_off),
         'battery': ('battery', _BOOL_WORDS, lambda d: not bool(d.get('battery', False)), on_off),
         # The classic CLI's /timestamps key: [HH:MM] on transcript rows (T10).
         'timestamps': ('timestamps', _BOOL_WORDS, lambda d: not bool(d.get('timestamps', False)), on_off),

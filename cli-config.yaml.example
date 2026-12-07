@@ -1475,8 +1475,10 @@ tools:
     enabled: "auto"  # "off" exposes all enabled tools directly.
     # Keep every tool in these toolsets eager; defer all other enabled tools.
     # null preserves legacy defaults; [] defers all. Bridge tools stay visible.
-    # Example: eager_toolsets: [terminal, file, clarify]
-    eager_toolsets: null
+    # Default: only file and terminal stay eager (skills, web, browser, ... defer).
+    eager_toolsets: [file, terminal]
+    # Embed a catalog listing of deferred tools in the bridge description: auto | on | off.
+    listing: "off"
     # Without an eager allowlist, additionally defer every tool in these toolsets.
     # Example: defer_toolsets: [web, browser, image_gen]
     defer_toolsets: []

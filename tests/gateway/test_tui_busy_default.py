@@ -1,7 +1,7 @@
-"""A TUI session with no explicit ``display.busy_input_mode`` reports main's TUI default ``queue``
-(``ui-tui/src/app/useConfigSync.ts`` TUI_BUSY_DEFAULT): typing while the agent works queues the next
-prompt instead of redirecting the running turn (FINDINGS row 11). An explicit setting still wins, and
-every other surface keeps the framework default ``interrupt``."""
+"""A TUI session with no explicit ``display.busy_input_mode`` reports the TUI default ``steer``
+(``ui-tui/src/app/useConfigSync.ts`` TUI_BUSY_DEFAULT): typing while the agent works is folded into the
+running turn instead of redirecting it or waiting for it to end (FINDINGS row 11). An explicit setting
+still wins, and every other surface keeps the framework default ``interrupt``."""
 import json
 from types import SimpleNamespace
 
@@ -20,10 +20,10 @@ def _connection(source, display):
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(('source', 'display', 'expected'), [
-    ('tui', None, 'queue'),
-    ('tui', {}, 'queue'),
+    ('tui', None, 'steer'),
+    ('tui', {}, 'steer'),
     ('tui', {'busy_input_mode': 'interrupt'}, 'interrupt'),
-    ('tui', {'busy_input_mode': 'steer'}, 'steer'),
+    ('tui', {'busy_input_mode': 'queue'}, 'queue'),
     ('cli', None, 'interrupt'),
     ('gui', {}, 'interrupt'),
     ('cli', {'busy_input_mode': 'queue'}, 'queue'),

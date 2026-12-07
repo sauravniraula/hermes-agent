@@ -41,18 +41,23 @@ def _grouped(tools):
     return grouped
 
 
-def _policy_tools(policy, config):
-    """The tool list the session's next agent build loads (``agent/agent_init.py`` tool snapshot):
-    the policy's toolsets minus the configured, platform-gated and one-shot disabled ones."""
-    from tools import schemas as tool_schemas
+def _policy_scope(policy, config):
+    """``(enabled, disabled, drops)``: the toolset scope the session's next agent build loads with."""
     from agent.skill_utils import parse_config_string_list
     from tools.toolsets import session_disabled_toolsets, session_platform_tool_drops
     enabled = list(policy.current_toolsets(config))
     disabled = session_disabled_toolsets(
         parse_config_string_list((config.get("agent") or {}).get("disabled_toolsets")) or None, policy.platform,
         oneshot=policy.source == "oneshot")
+    return enabled, disabled, set(session_platform_tool_drops(policy.platform))
+
+
+def _policy_tools(policy, config):
+    """The tool list the session's next agent build loads (``agent/agent_init.py`` tool snapshot):
+    the policy's toolsets minus the configured, platform-gated and one-shot disabled ones."""
+    from tools import schemas as tool_schemas
+    enabled, disabled, drops = _policy_scope(policy, config)
     tools = tool_schemas.get_tool_definitions(enabled_toolsets=enabled, disabled_toolsets=disabled, quiet_mode=True)
-    drops = set(session_platform_tool_drops(policy.platform))
     return enabled, [tool for tool in tools or [] if tool["function"]["name"] not in drops]
 
 
@@ -146,6 +151,9 @@ def session_inventory(authority, policy, agent, cwd):
             info["provider"] = _session_provider(session_runtime_view(agent), config if policy is not None else None)
             info["tools"] = _grouped(getattr(agent, "tools", None))
             info["system_prompt"] = getattr(agent, "_cached_system_prompt", "") or ""
+            with contextlib.suppress(Exception):
+                from agent.prompt_inventory import agent_prompt_inventory
+                info["prompt_inventory"] = agent_prompt_inventory(agent, config)
             compressor = getattr(agent, "context_compressor", None)
             if compressor is not None and getattr(compressor, "context_length", None):
                 info["context_length"] = compressor.context_length
@@ -159,6 +167,13 @@ def session_inventory(authority, policy, agent, cwd):
                     info["tools"] = _grouped(tools)
                 except Exception:  # health: allow BLE001 -- main's suppress: the banner shows no tools, not an error
                     logger.warning("session inventory: tool snapshot failed", exc_info=True)
+                else:
+                    with contextlib.suppress(Exception):
+                        from agent.prompt_inventory import prompt_inventory
+                        _enabled, disabled, drops = _policy_scope(policy, config)
+                        info["prompt_inventory"] = prompt_inventory(
+                            tools, enabled, disabled, drops=drops,
+                            auto_load=(config.get("skills") or {}).get("auto_load"))
         info["enabled_toolsets"] = sorted(enabled)
         with contextlib.suppress(Exception):
             # The classic CLI banner colours lazy (yellow) / disabled (red) tools from this.
@@ -216,6 +231,9 @@ def agent_inventory(agent) -> dict:
         info["provider"] = _session_provider(session_runtime_view(agent))
     with contextlib.suppress(Exception):
         info["tools"] = _grouped(getattr(agent, "tools", None))
+    with contextlib.suppress(Exception):
+        from agent.prompt_inventory import agent_prompt_inventory
+        info["prompt_inventory"] = agent_prompt_inventory(agent)
     info["system_prompt"] = getattr(agent, "_cached_system_prompt", "") or ""
     compressor = getattr(agent, "context_compressor", None)
     if compressor is not None and getattr(compressor, "context_length", None):

@@ -48,14 +48,15 @@ export const normalizeStatusBarFields = (raw: unknown): null | ReadonlySet<strin
 
 const BUSY_MODES = new Set<BusyInputMode>(['interrupt', 'queue', 'steer'])
 
-// TUI defaults to `queue` even though the framework default
+// TUI defaults to `steer` even though the framework default
 // (`hermes_cli/config.py`) is `interrupt`.  Rationale: in a full-screen
-// TUI you're typically authoring the next prompt while the agent is
-// still streaming, and an unintended interrupt loses work.  Set
-// `display.busy_input_mode: interrupt` (or `steer`) explicitly to
+// TUI you're typically authoring the next message while the agent is
+// still streaming; steering folds it into the running turn instead of
+// interrupting (loses work) or waiting for the turn to end (queue).  Set
+// `display.busy_input_mode: interrupt` (or `queue`) explicitly to
 // opt out per-config; CLI / messaging adapters keep their `interrupt`
 // default unchanged.
-const TUI_BUSY_DEFAULT: BusyInputMode = 'queue'
+const TUI_BUSY_DEFAULT: BusyInputMode = 'steer'
 
 export const normalizeBusyInputMode = (raw: unknown): BusyInputMode => {
   if (typeof raw !== 'string') {
@@ -355,7 +356,8 @@ export const applyDisplay = (
   patchUiState({
     battery: !!d.battery,
     ...(applyBusy ? { busyInputMode: normalizeBusyInputMode(d.busy_input_mode) } : {}),
-    compact: !!d.tui_compact,
+    // Absent keys follow DEFAULT_CONFIG (this reads the raw user file): compact + reasoning on.
+    compact: d.tui_compact !== false,
     // Fail safe: only YAML boolean false disables the prompt. A transient
     // config RPC failure (cfg=null) preserves the last known policy instead
     // of silently changing approval behavior until the next successful poll.
@@ -370,7 +372,7 @@ export const applyDisplay = (
     pasteCollapseLines: _pasteCollapseLinesFromConfig(cfg),
     pasteCollapseChars: _pasteCollapseCharsFromConfig(cfg),
     sections: resolveSections(d.sections),
-    showReasoning: !!d.show_reasoning,
+    showReasoning: d.show_reasoning !== false,
     statusBar: normalizeStatusBar(d.tui_statusbar),
     statusBarFields: normalizeStatusBarFields(d.status_bar?.fields),
     streaming: d.streaming !== false,

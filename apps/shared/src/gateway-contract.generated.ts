@@ -568,6 +568,7 @@ export interface SessionLiveInfo {
   usage?: Usage | null
   profile_name?: string | null
   mcp_servers?: McpServerStatus[]
+  prompt_inventory?: PromptInventory | null
   system_prompt?: string | null
   credential_warning?: string | null
   lazy?: boolean | null
@@ -621,6 +622,23 @@ export interface McpServerStatus {
   status?: string | null
   tool_count?: number | null
   error?: string | null
+  [key: string]: unknown
+}
+/** ``agent/prompt_inventory.py::prompt_inventory`` — what the model sees up front (startup panel). */
+export interface PromptInventory {
+  toolsets?: ToolsetPromptStatus[]
+  eager_tools?: number
+  deferred_tools?: number
+  deferred_listed?: boolean
+  skills_listed?: boolean
+  skills_pinned?: string[]
+  [key: string]: unknown
+}
+/** One enabled toolset: ``tools`` in total, ``eager`` of them sent directly (the rest deferred). */
+export interface ToolsetPromptStatus {
+  name?: string
+  tools?: number
+  eager?: number
   [key: string]: unknown
 }
 /** ``provider_configured`` is the loose answer; the boot record's fields (``ready``, ``free_tier_account``, ``free_tier_route``, ``other_providers``, ``inference_provider``) ride along on the launch profile. An unknown ``profile`` answers ``ok=False`` + ``error``. */
@@ -3590,6 +3608,7 @@ export interface SessionCwdSetResult {
   usage?: Usage | null
   profile_name?: string | null
   mcp_servers?: McpServerStatus[]
+  prompt_inventory?: PromptInventory | null
   system_prompt?: string | null
   credential_warning?: string | null
   lazy?: boolean | null
@@ -4958,6 +4977,7 @@ export interface CanonicalSessionInfo {
   tools?: Record<string, string[]> | null
   skills?: Record<string, string[]> | null
   mcp_servers?: McpServerStatus[] | null
+  prompt_inventory?: PromptInventory | null
   version?: string | null
   release_date?: string | null
   update_behind?: unknown | null
@@ -5386,6 +5406,7 @@ export interface CanonicalSnapshotInfo {
   tools?: Record<string, string[]> | null
   skills?: Record<string, string[]> | null
   mcp_servers?: McpServerStatus[] | null
+  prompt_inventory?: PromptInventory | null
   version?: string | null
   release_date?: string | null
   update_behind?: unknown | null

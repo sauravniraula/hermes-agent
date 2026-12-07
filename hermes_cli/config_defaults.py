@@ -827,6 +827,9 @@ DEFAULT_CONFIG = {
         # Native TUI uses the terminal's primary buffer and scrollback instead of the custom
         # alternate-screen viewport. Flags win: `--native` / `--tui-native` and `--cli`.
         "tui_native": True,
+        # Ink TUI density (/density): compact transcript spacing. Separate from the classic CLI's
+        # `compact`; the TUI reads the raw user file, so its client fallback mirrors this default.
+        "tui_compact": True,
         # `hermes --tui` auto-resumes the most recent human-facing session (like `hermes -c`).
         # HERMES_TUI_RESUME=<id> always wins.
         "tui_auto_resume_recent": False,
@@ -1949,11 +1952,13 @@ DEFAULT_CONFIG = {
             # grouped by server/toolset). "auto" = include when it fits (falls back to names-only,
             # then bare tier-2 bridge); "on" = same rendering, explicit intent; "off" = always the
             # bare bridge.
-            "listing": "auto",
+            "listing": "off",
             # Absolute cap on the embedded listing in tokens (chars/4), regardless of context size.
             # Range 200..60000.
             "listing_max_tokens": 4000,
-            "eager_toolsets": None,  # Only these toolsets stay eager; None = legacy, [] = defer all.
+            # Only these toolsets stay eager; None = legacy, [] = defer all. Default keeps file and
+            # terminal eager and defers everything else (skills, web, browser, ...) behind the bridge.
+            "eager_toolsets": ["file", "terminal"],
             "defer_toolsets": [],  # Additional whole toolsets to defer; eager_toolsets wins.
             # Cold, event-triggered built-ins deferred by default; an explicit list replaces these.
             # [] clears per-tool defaults, not MCP/plugin or whole-toolset deferral.

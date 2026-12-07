@@ -329,16 +329,44 @@ def _skills_prompt(agent: Any) -> str:
                                          compact_categories=_compact_cats or None, skills_dir_override=_agent_skills_dir(agent))
 
 
+_SKILL_TOOL_NAMES = ("skills_list", "skill_view", "skill_manage")
+
+
+def _skill_tools_reachable(agent: Any) -> bool:
+    """Whether this session can use skill tools: directly, or deferred behind Tool Search's ``tool_call``.
+    The deferred check reads the same session-scoped, un-collapsed catalog the bridge dispatches against
+    (``model_tools._dispatch_bridge_tool``) and is cached per agent, so prompt rebuilds stay cheap."""
+    names = agent.valid_tool_names
+    if any(name in names for name in _SKILL_TOOL_NAMES):
+        return True
+    if "tool_call" not in names:
+        return False
+    cached = getattr(agent, "_skill_tools_deferred", None)
+    if cached is None:
+        try:
+            import model_tools
+            defs = model_tools.get_tool_definitions(
+                enabled_toolsets=getattr(agent, "enabled_toolsets", None),
+                disabled_toolsets=getattr(agent, "disabled_toolsets", None),
+                quiet_mode=True, skip_tool_search_assembly=True) or []
+            cached = any(td.get("function", {}).get("name") in _SKILL_TOOL_NAMES for td in defs)
+        except Exception:
+            logger.debug("skills.auto_load: deferred skill-tool check failed", exc_info=True)
+            cached = False
+        agent._skill_tools_deferred = cached
+    return cached
+
+
 def _auto_load_parts(agent: Any) -> list[str]:
     """``skills.auto_load`` blocks, resolved once per agent lifecycle (config, skill files and
     HERMES_IGNORE_RULES are read on the first build only) so the prompt stays byte-stable
     across model switches, compression and static-prefix restoration.
 
-    Same gate as ``_skills_prompt``: nothing without the skills toolset, and nothing for agents that skip
-    context files (delegate children, curator/review forks, gateway hygiene agents) — pinned skills are
-    operator guidance for the user's session, not payload for every internal fork."""
-    if getattr(agent, "skip_context_files", False) or not any(
-            name in agent.valid_tool_names for name in ("skills_list", "skill_view", "skill_manage")):
+    Nothing without skill tools — but unlike ``_skills_prompt`` (the index), skill tools deferred behind
+    Tool Search still count: pinning skills is how a profile keeps chosen guidance while hiding the index.
+    Nothing for agents that skip context files (delegate children, curator/review forks, gateway hygiene
+    agents) — pinned skills are operator guidance for the user's session, not payload for every internal fork."""
+    if getattr(agent, "skip_context_files", False) or not _skill_tools_reachable(agent):
         return []
     if not getattr(agent, "_auto_load_skills_resolved", False):
         result: tuple[str, list[str], list[str]] = ("", [], [])

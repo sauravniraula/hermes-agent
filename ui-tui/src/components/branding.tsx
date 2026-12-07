@@ -1,18 +1,12 @@
 import { Box, Text, useStdout } from '@hermes/ink'
-import { mix } from '@hermes/shared/color'
 import type { SessionInfo } from '@hermes/shared/gateway-types'
-import { useEffect, useState } from 'react'
+import { type ReactNode, useEffect, useState } from 'react'
 import unicodeSpinners from 'unicode-animations'
 
-import { artWidth, caduceus, CADUCEUS_WIDTH, logo, LOGO_WIDTH } from '../banner.js'
 import { useT } from '../i18n/useT.js'
 import { flat } from '../lib/text.js'
 import type { Theme } from '../theme.js'
 import type { PanelSection } from '../types.js'
-
-import { Accordion } from './accordion.js'
-import { ShimmerRows } from './loaders.js'
-import { WidgetGrid } from './widgetGrid.js'
 
 const LOADER_TICK_MS = 120
 
@@ -34,462 +28,267 @@ function InlineLoader({ label, t }: { label: string; t: Theme }) {
   )
 }
 
-export function ArtLines({ lines }: { lines: [string, string][] }) {
-  // No `opaque`: the banner is top-level content with nothing behind it, so
-  // it never needs the opaque space-fill (that's for absolute overlays). On a
-  // transparent terminal (terminal.background #00000000) the fill's "default
-  // background" spaces composite to black bars instead of the intended
-  // see-through — the reported ugly banner. Glyphs paint fine on their own.
-  return (
-    <Box flexDirection="column" height={lines.length} width={artWidth(lines)}>
-      {lines.map(([c, text], i) => (
-        <Text color={c} key={i} wrap="truncate-end">
-          {text}
-        </Text>
-      ))}
-    </Box>
-  )
-}
-
-// Responsive Banner: full art → compact rule → text → hidden.
-//
-// Terminals can't scale glyphs, so "responsive" means picking a layout that
-// fits the available columns. Thresholds are picked so each tier reads
-// comfortably without forcing wrap or truncation drift on box-drawing edges.
-// Taglines live in the catalog (chatBits.branding.tagFull/tagMid); the tiny
-// tier is the bare brand name and stays untranslated.
-const TAG_TINY = 'Nous Research'
-const HIDE_BELOW = 34
-const COMPACT_FROM = 58
-
-const clip = (s: string, w: number) => (w <= 0 ? '' : s.length > w ? `${s.slice(0, Math.max(0, w - 1))}…` : s)
-
-const centerIn = (s: string, w: number) => {
-  const f = clip(s, w)
-  const slack = Math.max(0, w - f.length)
-  const left = slack >> 1
-
-  return `${' '.repeat(left)}${f}${' '.repeat(slack - left)}`
-}
-
-const ruleIn = (label: string, w: number) => {
-  const f = clip(label, Math.max(1, w - 4))
-  const slack = Math.max(0, w - f.length - 2)
-  const left = slack >> 1
-
-  return `${'─'.repeat(left)} ${f} ${'─'.repeat(slack - left)}`
-}
-
-function CompactBanner({ cols, t }: { cols: number; t: Theme }) {
-  const T = useT().chatBits.branding
-  // -4 keeps a margin so exact-edge rows don't trip terminal pending-wrap.
-  const w = Math.max(28, cols - 4)
-
-  // No `opaque` (see ArtLines): the dashed rules are glyphs and the tagline's
-  // centering spaces carry the text's own fg style, so every cell paints with
-  // a real see-through background. The opaque fill was writing default-bg
-  // spaces that a transparent terminal renders as black bars.
-  // NOT bold: on Cursor's transparent-background terminal, a full-width run
-  // of BOLD box-drawing dashes renders with an opaque black cell background
-  // (the plain-dash rule right below renders clean — pixel-diffed live; the
-  // only stylistic delta was bold). Bold on short label runs is fine; bold on
-  // full-width box-drawing rows is what triggers the slab.
-  return (
-    <Box flexDirection="column" height={3} marginBottom={1} width={w}>
-      <Text color={t.color.primary}>{ruleIn(t.brand.name, w)}</Text>
-      <Text color={t.color.muted}>{centerIn(T.tagFull, w)}</Text>
-      <Text color={t.color.primary}>{'─'.repeat(w)}</Text>
-    </Box>
-  )
-}
-
-export function Banner({ maxWidth, t }: { maxWidth?: number; t: Theme }) {
-  const T = useT().chatBits.branding
-  const term = useStdout().stdout?.columns ?? 80
-  const cols = Math.max(1, Math.min(term, maxWidth ?? term))
-
-  if (cols < HIDE_BELOW) {
-    return null
-  }
-
-  const logoLines = logo(t.color, t.bannerLogo || undefined)
-  const logoW = t.bannerLogo ? artWidth(logoLines) : LOGO_WIDTH
-
-  // Each tier renders its rows through a single-column WidgetGrid sized to
-  // the available columns — same visual output as the old plain flex column
-  // (cells clip where truncate-end used to), but the banner is now a
-  // layout-engine surface.
-  if (cols >= logoW + 2) {
-    return (
-      <Box flexDirection="column" marginBottom={1}>
-        <WidgetGrid
-          cols={cols}
-          columns={1}
-          gap={0}
-          paddingX={0}
-          paddingY={0}
-          rowGap={0}
-          widgets={[
-            { children: <ArtLines lines={logoLines} />, id: 'banner-art' },
-            {
-              children: (
-                <Text color={t.color.muted} wrap="truncate-end">
-                  {t.brand.icon} {T.tagFull}
-                </Text>
-              ),
-              id: 'banner-tagline'
-            }
-          ]}
-        />
-      </Box>
-    )
-  }
-
-  if (cols >= COMPACT_FROM) {
-    return (
-      <WidgetGrid
-        cols={cols}
-        columns={1}
-        gap={0}
-        paddingX={0}
-        paddingY={0}
-        rowGap={0}
-        widgets={[{ children: <CompactBanner cols={cols} t={t} />, id: 'banner-compact' }]}
-      />
-    )
-  }
-
-  const name = cols >= 52 ? t.brand.name : (t.brand.name.split(' ')[0] ?? t.brand.name)
-  const tag = cols >= 64 ? T.tagFull : cols >= 46 ? T.tagMid : TAG_TINY
-
-  return (
-    <Box flexDirection="column" marginBottom={1}>
-      <WidgetGrid
-        cols={cols}
-        columns={1}
-        gap={0}
-        paddingX={0}
-        paddingY={0}
-        rowGap={0}
-        widgets={[
-          {
-            children: (
-              <Text bold color={t.color.primary} wrap="truncate-end">
-                {t.brand.icon} {name}
-              </Text>
-            ),
-            id: 'banner-name'
-          },
-          {
-            children: (
-              <Text color={t.color.muted} wrap="truncate-end">
-                {t.brand.icon} {tag}
-              </Text>
-            ),
-            id: 'banner-tag'
-          }
-        ]}
-      />
-    </Box>
-  )
-}
-
-// ── Skeleton ─────────────────────────────────────────────────────────
-//
-// Lazy sections render shimmer rows shaped like the real content (label
-// block + value run) instead of a blank gap that pops when data lands.
-// Row widths mirror the typical toolsets listing.
-const SKELETON_ROWS: readonly (readonly [number, number])[] = [
-  [7, 30],
-  [7, 9],
-  [14, 12],
-  [12, 12],
-  [7, 7],
-  [10, 13]
-]
-
 // ── SessionPanel ─────────────────────────────────────────────────────
+//
+// Plain startup card: model, working dir, session, then what the model sees up front — every
+// enabled toolset marked eager (schemas sent) / deferred (behind tool_search), whether the deferred
+// catalog and the skills index are listed in the prompt, pinned skills, and MCP servers. No art.
 
-const SKILLS_MAX = 8
-const TOOLSETS_MAX = 8
+const LABEL_W = 10
+// Border (2) + paddingX (2 × 2). The card also keeps 2 columns clear of the terminal edge: a row that
+// ends exactly at the last column trips pending-wrap and loses the right border.
+const CHROME_W = 6
+const EDGE_MARGIN = 2
+const CHIP_GAP = 2
+// Inner width from which the card splits into three side-by-side columns (session · toolsets ·
+// prompt) instead of stacking, so a wide terminal's card is filled rather than left-heavy.
+const WIDE_FROM = 120
+const COL_GAP = 3
+const MARK_EAGER = '●'
+const MARK_PARTIAL = '◐'
+const MARK_DEFERRED = '○'
 
-export function SessionPanel({ expandMcpByDefault = false, info, maxWidth, sid, t }: SessionPanelProps) {
+interface ToolsetRow {
+  eager: number
+  name: string
+  tools: number
+}
+
+/** Toolset rows from the prompt inventory, else (older gateways) the visible tools — all eager. */
+const toolsetRows = (info: SessionInfo): ToolsetRow[] => {
+  const inv = info.prompt_inventory
+
+  if (inv?.toolsets?.length) {
+    return inv.toolsets.map(r => ({ eager: r.eager ?? 0, name: r.name ?? '', tools: r.tools ?? 0 }))
+  }
+
+  return Object.entries(info.tools ?? {})
+    .filter(([name]) => name !== 'other')
+    .map(([name, names]) => ({ eager: names.length, name, tools: names.length }))
+    .sort((a, b) => a.name.localeCompare(b.name))
+}
+
+const markOf = (r: ToolsetRow) => (r.eager >= r.tools ? MARK_EAGER : r.eager > 0 ? MARK_PARTIAL : MARK_DEFERRED)
+const countOf = (r: ToolsetRow) => (r.eager > 0 && r.eager < r.tools ? `${r.eager}/${r.tools}` : String(r.tools))
+const chipText = (r: ToolsetRow) => `${markOf(r)} ${r.name} ${countOf(r)}`
+
+/** Greedy-pack chips into lines of at most `width` columns; a chip never splits across lines. */
+export const packChips = (chips: ToolsetRow[], width: number): ToolsetRow[][] => {
+  const lines: ToolsetRow[][] = []
+  let line: ToolsetRow[] = []
+  let used = 0
+
+  for (const chip of chips) {
+    const w = [...chipText(chip)].length
+    const need = line.length ? used + CHIP_GAP + w : w
+
+    if (line.length && need > width) {
+      lines.push(line)
+      line = [chip]
+      used = w
+    } else {
+      line.push(chip)
+      used = need
+    }
+  }
+
+  if (line.length) {
+    lines.push(line)
+  }
+
+  return lines
+}
+
+export function SessionPanel({ info, maxWidth, sid, t }: SessionPanelProps) {
   const T = useT().chatBits.branding
   const term = useStdout().stdout?.columns ?? 100
-  const cols = Math.max(20, Math.min(term, maxWidth ?? term))
-  const heroLines = caduceus(t.color, t.bannerHero || undefined)
-  const leftW = Math.min((artWidth(heroLines) || CADUCEUS_WIDTH) + 4, Math.floor(cols * 0.4))
-  const wide = cols >= 90 && leftW + 40 < cols
-  const w = Math.max(20, wide ? cols - leftW - 14 : cols - 12)
-  const lineBudget = Math.max(12, w - 2)
-  const strip = (s: string) => (s.endsWith('_tools') ? s.slice(0, -6) : s)
+  // The layout's width wins: useStdout's columns can be stale or missing (falls back to 100), and taking
+  // the min with it capped the card to a left section on wide terminals.
+  const cardW = Math.max(24, (maxWidth ?? term) - EDGE_MARGIN)
+  const innerW = cardW - CHROME_W
+  const wide = innerW >= WIDE_FROM
+  // Three equal columns; the toolsets column absorbs the remainder.
+  const colW = Math.floor((innerW - 2 * COL_GAP) / 3)
+  const toolsetsColW = innerW - 2 * COL_GAP - 2 * colW
+  const inv = info.prompt_inventory ?? null
 
-  // Hierarchy: labels lead in the label tone; member lists recede in the
-  // muted/text midpoint. Anchoring on MUTED (mid-luminance by construction)
-  // keeps the fade readable on both poles even when polarity detection is
-  // wrong — surface-relative blends go invisible when text is already pale.
-  const listFade = mix(t.color.muted, t.color.text, 0.5)
+  const rows = toolsetRows(info)
+  const ordered = [...rows.filter(r => r.eager > 0), ...rows.filter(r => r.eager === 0)]
+  // Stacked: chips sit indented 2 under the card; wide: they fill their own column.
+  const chipLines = packChips(ordered, Math.max(8, wide ? toolsetsColW : innerW - 2))
+  const toolsTotal = flat(info.tools ?? {}).length
+  const toolsLoading = Boolean(info.lazy) && rows.length === 0
 
-  // ── Local collapse state for each section ──
-  const [toolsOpen, setToolsOpen] = useState(true)
-  const [skillsOpen, setSkillsOpen] = useState(false)
-  const [systemOpen, setSystemOpen] = useState(false)
-  const [mcpOpen, setMcpOpen] = useState(expandMcpByDefault)
-
-  const truncLine = (pfx: string, items: string[]) => {
-    let line = ''
-    let shown = 0
-
-    for (const item of [...items].sort()) {
-      const next = line ? `${line}, ${item}` : item
-
-      if (pfx.length + next.length > lineBudget) {
-        return line ? `${line}, …+${items.length - shown}` : `${item}, …`
-      }
-
-      line = next
-      shown++
-    }
-
-    return line
-  }
-
-  // ── Collapsible skills section ──
   const skills = info.skills ?? {}
-  const skillEntries = Object.entries(skills).sort()
   const skillsTotal = flat(skills).length
-  const skillsCatCount = skillEntries.length
+  const skillsCats = Object.keys(skills).length
+  const skillsLoading = Boolean(info.lazy) && skillsTotal === 0
+  const pinned = inv?.skills_pinned ?? []
 
-  const skillsBody = () => {
-    if (info.lazy && skillEntries.length === 0) {
-      return <InlineLoader label={T.scanningSkills} t={t} />
-    }
-
-    const shown = skillEntries.slice(0, SKILLS_MAX)
-    const overflow = skillEntries.length - SKILLS_MAX
-
-    return (
-      <>
-        {shown.map(([k, vs]) => (
-          <Text key={k} wrap="truncate">
-            <Text color={t.color.label}>{strip(k)}: </Text>
-            <Text color={listFade}>{truncLine(strip(k) + ': ', vs)}</Text>
-          </Text>
-        ))}
-        {overflow > 0 && <Text color={t.color.muted}>{T.moreCategories(overflow)}</Text>}
-      </>
-    )
-  }
-
-  // ── Collapsible tools section ──
-  const tools = info.tools ?? {}
-  const toolEntries = Object.entries(tools).sort()
-  const toolsTotal = flat(tools).length
-
-  // MCP headline counts *connected* servers, not configured-but-disabled ones,
-  // so it matches the classic CLI banner (`sum(s.connected)` in
-  // hermes_cli/banner.py) and the "connected" label on the collapse toggle.
+  // MCP headline counts *connected* servers (matches the classic CLI banner).
   const mcpServers = info.mcp_servers ?? []
   const mcpConnected = mcpServers.filter(s => s.connected).length
 
-  const toolsBody = () => {
-    if (info.lazy && toolEntries.length === 0) {
-      return <ShimmerRows color={listFade} highlight={t.color.label} rows={SKELETON_ROWS} />
-    }
+  const yesNo = (listed: boolean) => (listed ? T.listedInPrompt : T.notListedInPrompt)
 
-    const shown = toolEntries.slice(0, TOOLSETS_MAX)
-    const overflow = toolEntries.length - TOOLSETS_MAX
-
-    return (
-      <>
-        {shown.map(([k, vs]) => (
-          <Text key={k} wrap="truncate">
-            <Text color={t.color.label}>{strip(k)}: </Text>
-            <Text color={listFade}>{truncLine(strip(k) + ': ', vs)}</Text>
-          </Text>
-        ))}
-        {overflow > 0 && <Text color={t.color.muted}>{T.moreToolsets(overflow)}</Text>}
-      </>
-    )
-  }
-
-  // ── Collapsible MCP section ──
-  // `tools` is untyped on the generated info contract; coerce for the plural pick.
-  const toolCount = (raw: unknown) => {
-    const n = Number(raw ?? 0)
-
-    return n === 1 ? T.toolsOne(n) : T.toolsOther(n)
-  }
-
-  const mcpBody = () => (
-    <>
-      {(info.mcp_servers ?? []).map(s => (
-        <Text key={s.name} wrap="truncate">
-          <Text color={t.color.muted}>{`  ${s.name} `}</Text>
-          <Text color={t.color.muted}>{`[${s.transport}]`}</Text>
-          <Text color={t.color.muted}>: </Text>
-          {s.connected ? (
-            <Text color={t.color.text}>{toolCount(s.tools)}</Text>
-          ) : s.disabled || s.status === 'disabled' ? (
-            <Text color={t.color.muted}>{T.disabled}</Text>
-          ) : s.status === 'connecting' ? (
-            <Text color={t.color.warn}>{T.connecting}</Text>
-          ) : s.status === 'lazy' ? (
-            // Registered from the schema cache, process not spawned yet: its tools are callable.
-            <Text color={t.color.text}>
-              {toolCount(s.tools)} <Text color={t.color.muted}>{T.lazy}</Text>
-            </Text>
-          ) : s.status === 'configured' ? (
-            <Text color={t.color.muted}>{T.configured}</Text>
-          ) : (
-            <Text color={t.color.error}>{T.failed}</Text>
-          )}
-        </Text>
-      ))}
-    </>
+  // Label column + value column: a long value wraps under itself, never under the label or off the card.
+  const field = (name: string, value: ReactNode) => (
+    <Box flexDirection="row">
+      <Box flexShrink={0} width={LABEL_W}>
+        <Text color={t.color.label}>{name}</Text>
+      </Box>
+      <Box flexGrow={1} flexShrink={1}>
+        {value}
+      </Box>
+    </Box>
   )
 
-  // ── System prompt body ──
-  const sysPromptLen = (info.system_prompt ?? '').length
+  const muted = (text: string) => (
+    <Text color={t.color.muted} wrap="wrap">
+      {text}
+    </Text>
+  )
 
-  const systemBody = () => {
-    if (sysPromptLen === 0) {
-      return <Text color={t.color.muted}>{T.noSystemPrompt}</Text>
-    }
+  const toolsSummary = inv
+    ? [
+        T.eagerTools(inv.eager_tools ?? 0),
+        T.deferredTools(inv.deferred_tools ?? 0),
+        ...((inv.deferred_tools ?? 0) > 0 ? [`${T.deferredCatalog} ${yesNo(Boolean(inv.deferred_listed))}`] : [])
+      ].join(' · ')
+    : T.toolsSummary(toolsTotal)
 
-    return <Text color={t.color.muted}>{info.system_prompt}</Text>
-  }
+  const skillsSummary = [
+    skillsCats ? `${T.skillsSummary(skillsTotal)} ${T.inCategoriesOther(skillsCats)}` : T.skillsSummary(skillsTotal),
+    ...(inv ? [`${T.skillsIndex} ${yesNo(Boolean(inv.skills_listed))}`] : []),
+    ...(pinned.length ? [T.pinned(pinned.join(', '))] : [])
+  ].join(' · ')
 
-  // The wide layout is a real two-column grid: a fixed-width hero track and a
-  // flexible info track (grid-template-columns: <leftW> 1fr, gap 2) — the
-  // terminal equivalent of the desktop pane shell's fixed-vs-flex tracks.
-  // Narrow drops to a single flexible track. Track math reproduces the old
-  // hand-rolled widths exactly: usable = (leftW + 2 + w) - gap = leftW + w.
-  const heroColumn = wide ? (
-    <Box flexDirection="column" width="100%">
-      <ArtLines lines={heroLines} />
-      <Text />
+  const mcpStatus = (s: (typeof mcpServers)[number]) =>
+    s.connected || s.status === 'lazy'
+      ? String(s.tools ?? 0)
+      : s.disabled || s.status === 'disabled'
+        ? T.disabled
+        : s.status === 'connecting'
+          ? T.connecting
+          : s.status === 'configured'
+            ? T.configured
+            : T.failed
 
-      <Text color={t.color.accent}>
-        {(info.model ?? '').split('/').pop()}
-        <Text color={t.color.muted}> · Nous Research</Text>
+  // A non-breaking space keeps each server's name and count on one line when the row wraps.
+  const mcpSummary = [
+    mcpServers.map(s => `${s.name}\u00a0${mcpStatus(s)}`).join(' · '),
+    ...(mcpConnected ? [`(${T.mcpSummary(mcpConnected)} ${T.connected})`] : [])
+  ].join(' ')
+
+  const identity = (
+    <Box flexDirection="column">
+      <Text bold color={t.color.primary} wrap="truncate-end">
+        {t.brand.name}
+        {info.version ? ` v${info.version}` : ''}
+        {info.release_date ? ` (${info.release_date})` : ''}
       </Text>
-
-      <Text color={t.color.muted} wrap="truncate-end">
-        {info.cwd || process.cwd()}
-      </Text>
-
-      {sid && (
-        <Text>
-          <Text color={t.color.sessionLabel}>{T.sessionLabel}</Text>
-          <Text color={t.color.sessionBorder}>{sid}</Text>
+      {field(
+        T.modelLabel,
+        <Text wrap="truncate-end">
+          <Text color={t.color.accent}>{(info.model ?? '').split('/').pop()}</Text>
+          {info.provider ? <Text color={t.color.muted}>{` · ${info.provider}`}</Text> : null}
         </Text>
       )}
+      {field(
+        T.dirLabel,
+        <Text color={t.color.text} wrap="truncate-start">
+          {info.cwd || process.cwd()}
+        </Text>
+      )}
+      {sid
+        ? field(
+            T.sessionRowLabel,
+            <Text color={t.color.sessionBorder} wrap="truncate-end">
+              {sid}
+            </Text>
+          )
+        : null}
     </Box>
-  ) : null
+  )
 
-  const infoColumn = (
-    <Box flexDirection="column" width="100%">
+  const toolsets = (
+    <Box flexDirection="column">
+      {field(
+        T.toolsetsLabel,
+        muted(`${rows.length} · ${MARK_EAGER} ${T.eager}  ${MARK_PARTIAL} ${T.partial}  ${MARK_DEFERRED} ${T.deferred}`)
+      )}
+      <Box flexDirection="column" paddingLeft={wide ? 0 : 2}>
+        {toolsLoading ? (
+          <InlineLoader label={T.loadingTools} t={t} />
+        ) : (
+          // Eager first so what the model holds directly leads; lines are pre-packed to the width.
+          chipLines.map((line, li) => (
+            <Text key={li} wrap="truncate-end">
+              {line.map((r, i) => {
+                const eager = r.eager > 0
+
+                return (
+                  <Text key={r.name}>
+                    {i > 0 ? ' '.repeat(CHIP_GAP) : ''}
+                    <Text color={eager ? t.color.accent : t.color.muted}>{markOf(r)} </Text>
+                    <Text color={eager ? t.color.text : t.color.muted}>{r.name}</Text>
+                    <Text color={t.color.muted}> {countOf(r)}</Text>
+                  </Text>
+                )
+              })}
+            </Text>
+          ))
+        )}
+      </Box>
+    </Box>
+  )
+
+  const prompt = (
+    <Box flexDirection="column">
+      {field(T.toolsLabel, muted(toolsLoading ? '…' : toolsSummary))}
+      {field(T.skillsLabel, skillsLoading ? <InlineLoader label={T.scanningSkills} t={t} /> : muted(skillsSummary))}
+      {mcpServers.length > 0 ? field(T.mcpLabel, muted(mcpSummary)) : null}
+    </Box>
+  )
+
+  return (
+    <Box
+      borderColor={t.color.border}
+      borderStyle="round"
+      flexDirection="column"
+      marginBottom={1}
+      paddingX={2}
+      paddingY={0}
+      width={cardW}
+    >
       {wide ? (
-        <Box justifyContent="center" marginBottom={1}>
-          <Text bold color={t.color.primary}>
-            {t.brand.name}
-            {info.version ? ` v${info.version}` : ''}
-            {info.release_date ? ` (${info.release_date})` : ''}
-          </Text>
+        <Box flexDirection="row">
+          <Box flexShrink={0} marginRight={COL_GAP} width={colW}>
+            {identity}
+          </Box>
+          <Box flexShrink={0} marginRight={COL_GAP} width={toolsetsColW}>
+            {toolsets}
+          </Box>
+          <Box flexShrink={0} width={colW}>
+            {prompt}
+          </Box>
         </Box>
       ) : (
-        // Narrow layout hides the hero column; surface model/cwd/session
-        // here so they aren't lost.
-        <Box flexDirection="column" marginBottom={1}>
-          <Text color={t.color.accent} wrap="truncate-end">
-            {(info.model ?? '').split('/').pop()}
-            <Text color={t.color.muted}> · Nous Research</Text>
-          </Text>
-          <Text color={t.color.muted} wrap="truncate-end">
-            {info.cwd || process.cwd()}
-          </Text>
-          {sid && (
-            <Text wrap="truncate-end">
-              <Text color={t.color.sessionLabel}>{T.sessionLabel}</Text>
-              <Text color={t.color.sessionBorder}>{sid}</Text>
-            </Text>
-          )}
-        </Box>
+        <>
+          {identity}
+          <Box flexDirection="column" marginTop={1}>
+            {toolsets}
+            {prompt}
+          </Box>
+        </>
       )}
 
-      {/* ── Tools (expanded by default) ── */}
-      <Box flexDirection="column" marginTop={1}>
-        <Accordion onToggle={() => setToolsOpen(v => !v)} open={toolsOpen} t={t} title={T.availableTools}>
-          {toolsBody()}
-        </Accordion>
-      </Box>
-
-      {/* ── Skills (collapsed by default) ── */}
-      <Box flexDirection="column" marginTop={1}>
-        <Accordion
-          count={skillsTotal}
-          onToggle={() => setSkillsOpen(v => !v)}
-          open={skillsOpen}
-          suffix={
-            skillsCatCount > 0
-              ? skillsCatCount === 1
-                ? T.inCategoriesOne(skillsCatCount)
-                : T.inCategoriesOther(skillsCatCount)
-              : undefined
-          }
-          t={t}
-          title={T.availableSkills}
-        >
-          {skillsBody()}
-        </Accordion>
-      </Box>
-
-      {/* ── System Prompt (collapsed by default) ── */}
-      {sysPromptLen > 0 && (
-        <Box flexDirection="column" marginTop={1}>
-          <Accordion
-            onToggle={() => setSystemOpen(v => !v)}
-            open={systemOpen}
-            suffix={T.charsSuffix(sysPromptLen.toLocaleString())}
-            t={t}
-            title={T.systemPrompt}
-          >
-            {systemBody()}
-          </Accordion>
-        </Box>
-      )}
-
-      {/* Native scrollback does not capture clicks, so show MCP details without a toggle. */}
-      {mcpServers.length > 0 && (
-        <Box flexDirection="column" marginTop={1}>
-          <Accordion
-            count={mcpConnected}
-            onToggle={() => setMcpOpen(v => !v)}
-            open={mcpOpen}
-            suffix={T.connected}
-            t={t}
-            title={T.mcpServers}
-          >
-            {mcpBody()}
-          </Accordion>
-        </Box>
-      )}
-
-      <Text />
-
-      <Text color={t.color.text}>
-        {/* Lazy boot: never print "0 tools · 0 skills" while counts load. */}
-        {T.toolsSummary(info.lazy && !toolsTotal ? '…' : toolsTotal)}
-        {' · '}
-        {T.skillsSummary(info.lazy && !skillsTotal ? '…' : skillsTotal)}
-        {mcpConnected ? ` · ${T.mcpSummary(mcpConnected)}` : ''}
-        {' · '}
+      <Box marginTop={1}>
         <Text color={t.color.muted}>{T.helpHint}</Text>
-      </Text>
+      </Box>
 
       {typeof info.update_behind === 'number' && info.update_behind > 0 && (
-        <Text bold color={t.color.warn}>
+        <Text bold color={t.color.warn} wrap="wrap">
           {info.update_behind === 1 ? T.commitsBehindOne(info.update_behind) : T.commitsBehindOther(info.update_behind)}
           <Text bold={false} color={t.color.warn} dimColor>
             {T.runPrefix}
@@ -508,27 +307,6 @@ export function SessionPanel({ expandMcpByDefault = false, info, maxWidth, sid, 
           ! {info.install_warning}
         </Text>
       )}
-    </Box>
-  )
-
-  return (
-    <Box borderColor={t.color.border} borderStyle="round" marginBottom={1} paddingX={2} paddingY={1}>
-      <WidgetGrid
-        cols={wide ? leftW + 2 + w : w}
-        columns={wide ? [leftW, { fr: 1 }] : 1}
-        gap={2}
-        paddingX={0}
-        paddingY={0}
-        rowGap={0}
-        widgets={
-          wide
-            ? [
-                { children: heroColumn, id: 'session-hero' },
-                { children: infoColumn, id: 'session-info' }
-              ]
-            : [{ children: infoColumn, id: 'session-info' }]
-        }
-      />
     </Box>
   )
 }
@@ -577,7 +355,6 @@ interface PanelProps {
 }
 
 interface SessionPanelProps {
-  expandMcpByDefault?: boolean
   info: SessionInfo
   maxWidth?: number
   sid?: string | null

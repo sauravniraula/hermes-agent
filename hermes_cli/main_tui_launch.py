@@ -444,7 +444,7 @@ def _launch_tui(
             from hermes_cli.config import load_config
             from utils import is_truthy_value
             display = load_config().get("display", {})
-            native_mode = is_truthy_value(display.get("tui_native", False)) if isinstance(display, dict) else False
+            native_mode = is_truthy_value(display.get("tui_native", True)) if isinstance(display, dict) else True
         except Exception:
             native_mode = False
     env["HERMES_TUI_NATIVE"] = "1" if native_mode else "0"

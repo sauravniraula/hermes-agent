@@ -76,7 +76,8 @@ const imageRows = (msg: Msg, inlineImages: boolean) =>
 // Rows whose height doesn't depend on wrapped text; null for the rest.
 const fixedKindHeight = (msg: Msg, leadGap: boolean, inlineImages: boolean): null | number => {
   if (msg.kind === 'intro') {
-    return msg.info?.version ? 9 : 5
+    // Header + model/dir/session + toolsets/tools/skills/MCP rows + help, inside a border.
+    return msg.info ? 14 : 0
   }
 
   if (msg.kind === 'panel') {

@@ -104,10 +104,20 @@ describe('applyDisplay', () => {
     const s = $uiState.get()
     expect(setBell).toHaveBeenCalledWith(false)
     expect(s.inlineDiffs).toBe(true)
-    expect(s.showReasoning).toBe(false)
+    // Missing keys follow DEFAULT_CONFIG: compact density and reasoning on.
+    expect(s.compact).toBe(true)
+    expect(s.showReasoning).toBe(true)
     expect(s.statusBar).toBe('top')
     expect(s.streaming).toBe(true)
     expect(s.sections).toEqual({})
+  })
+
+  it('honors explicit false for tui_compact and show_reasoning', () => {
+    applyDisplay({ config: { display: { show_reasoning: false, tui_compact: false } } }, vi.fn())
+
+    const s = $uiState.get()
+    expect(s.compact).toBe(false)
+    expect(s.showReasoning).toBe(false)
   })
 
   it('parses display.sections into per-section overrides', () => {
@@ -239,17 +249,17 @@ describe('normalizeBusyInputMode', () => {
     expect(normalizeBusyInputMode('STEER')).toBe('steer')
   })
 
-  it('defaults to queue for missing/unknown values (TUI-only override)', () => {
+  it('defaults to steer for missing/unknown values (TUI-only override)', () => {
     // CLI / messaging adapters keep `interrupt` as the framework default
     // (see hermes_cli/config.py + tui_gateway/server.py::_load_busy_input_mode);
-    // the TUI ships `queue` because typing a follow-up while the agent
-    // streams is the common authoring pattern and an unintended interrupt
-    // loses work.
-    expect(normalizeBusyInputMode(undefined)).toBe('queue')
-    expect(normalizeBusyInputMode(null)).toBe('queue')
-    expect(normalizeBusyInputMode('')).toBe('queue')
-    expect(normalizeBusyInputMode('drop')).toBe('queue')
-    expect(normalizeBusyInputMode(42)).toBe('queue')
+    // the TUI ships `steer` because typing a follow-up while the agent
+    // streams is the common authoring pattern: steering folds it into the
+    // running turn instead of interrupting it or waiting for it to end.
+    expect(normalizeBusyInputMode(undefined)).toBe('steer')
+    expect(normalizeBusyInputMode(null)).toBe('steer')
+    expect(normalizeBusyInputMode('')).toBe('steer')
+    expect(normalizeBusyInputMode('drop')).toBe('steer')
+    expect(normalizeBusyInputMode(42)).toBe('steer')
   })
 })
 

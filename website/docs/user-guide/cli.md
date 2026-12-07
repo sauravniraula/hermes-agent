@@ -378,6 +378,8 @@ skills:
 
 Each entry is a skill name. The list is resolved once when a session's system prompt is first built and the rendered bytes are reused for the life of the conversation (model switches, compression), so prompt caching stays intact; config edits take effect in the next session. Missing or disabled skills log a warning and are skipped. `-s` names that overlap the list are loaded once.
 
+Auto-load works whenever the session can use skill tools, including when the `skills` toolset is deferred behind [Tool Search](./features/tool-search.md) (left out of `tools.tool_search.eager_toolsets`). Deferring the toolset hides the `<available_skills>` index but keeps pinned skills, so a profile can preload a few chosen skills without listing every installed one.
+
 `--ignore-rules` (equivalently `HERMES_IGNORE_RULES=1`) skips auto-load together with AGENTS.md, SOUL.md, `.cursorrules` and memory injection; explicit `-s` skills still load. The setting is profile-scoped: each profile's `config.yaml` controls its own list.
 
 ## Skill Slash Commands

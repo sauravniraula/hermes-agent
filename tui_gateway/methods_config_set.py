@@ -473,7 +473,7 @@ def _toggle_setters() -> dict:
     return {
         # density/battery are on/off/toggle booleans on display.<field>.
         "density": (_word, "display.tui_compact", {"on": True, "off": False},
-                    lambda: not bool(_display_cfg().get("tui_compact", False)), on_off),
+                    lambda: not bool(_display_cfg().get("tui_compact", True)), on_off),
         "battery": (_word, "display.battery",
                     {"on": True, "true": True, "yes": True, "off": False, "false": False, "no": False},
                     lambda: not bool(_display_cfg().get("battery", False)), on_off),

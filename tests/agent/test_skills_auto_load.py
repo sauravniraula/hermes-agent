@@ -104,3 +104,32 @@ class TestSharedPromptPath:
             no_skills.valid_tool_names = {"memory"}
             assert "ORIGINAL SKILL BYTES" not in no_skills._build_system_prompt()
             assert "ORIGINAL SKILL BYTES" in _bare_agent("full")._build_system_prompt()
+
+    def test_deferred_skills_toolset_still_auto_loads(self, tmp_path, monkeypatch):
+        """Skill tools deferred behind Tool Search (reachable via tool_call) keep auto_load, but not the
+        index; a bridge-only session whose catalog has no skill tools still gets nothing."""
+        monkeypatch.delenv("HERMES_IGNORE_RULES", raising=False)
+        _write_skill(tmp_path, "stable-skill", "ORIGINAL SKILL BYTES")
+        cfg = {"skills": {"auto_load": ["stable-skill"]}}
+
+        def _defs(*names):
+            return [{"type": "function", "function": {"name": n, "parameters": {}}} for n in names]
+
+        bridge = {"tool_search", "tool_describe", "tool_call", "terminal"}
+        with patch("tools.skills_tool.SKILLS_DIR", tmp_path), \
+             patch("hermes_cli.config.load_config_readonly", return_value=cfg):
+            deferred = _bare_agent("deferred")
+            deferred.valid_tool_names = set(bridge)
+            deferred.enabled_toolsets, deferred.disabled_toolsets = ["file", "skills"], ["web"]
+            with patch("model_tools.get_tool_definitions",
+                       return_value=_defs("terminal", "skill_view", "skill_manage")) as get_defs:
+                prompt = deferred._build_system_prompt()
+            assert "ORIGINAL SKILL BYTES" in prompt and "<available_skills>" not in prompt
+            assert get_defs.call_args.kwargs["skip_tool_search_assembly"] is True
+            assert get_defs.call_args.kwargs["enabled_toolsets"] == ["file", "skills"]
+            assert get_defs.call_args.kwargs["disabled_toolsets"] == ["web"]
+
+            no_skills = _bare_agent("bridge-no-skills")
+            no_skills.valid_tool_names = set(bridge)
+            with patch("model_tools.get_tool_definitions", return_value=_defs("terminal", "read_file")):
+                assert "ORIGINAL SKILL BYTES" not in no_skills._build_system_prompt()
