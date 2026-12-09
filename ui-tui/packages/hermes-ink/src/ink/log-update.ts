@@ -330,6 +330,9 @@ export class LogUpdate {
     // First pass: render changes to existing rows (rows < prev.screen.height)
     let needsFullReset = false
     let resetTriggerY = -1
+    // Main screen: undefined until a scrollback change is seen, then whether
+    // the rows around the scrollback boundary moved (see rowsShiftedAcross).
+    let scrollbackShifted: boolean | undefined
     diffEach(prev.screen, next.screen, (x, y, removed, added) => {
       // Skip new rows - we'll render them directly after
       if (growing && y >= prev.screen.height) {
@@ -361,9 +364,20 @@ export class LogUpdate {
       // those rows are already in terminal scrollback and invisible; resetting
       // on every scrollback-only update can loop when a resize changes the
       // physical buffer. Shrink-to-visible cases are handled above.
+      //
+      // That only holds for in-place edits (a ticking timer). When a row in
+      // scrollback changes HEIGHT (a late inline image, a collapsed block),
+      // every row below it shifts; the rows crossing the scrollback boundary
+      // can't be redrawn, so the terminal history silently drops or repeats
+      // transcript lines. Native mode keeps the whole transcript in this
+      // frame, so a full repaint rebuilds that history correctly.
       if (y < viewportY) {
         if (!altScreen) {
-          return
+          scrollbackShifted ??= rowsShiftedAcross(prev.screen, next.screen, viewportY)
+
+          if (!scrollbackShifted) {
+            return
+          }
         }
 
         needsFullReset = true
@@ -529,6 +543,56 @@ function readLine(screen: Screen, y: number): string {
   }
 
   return line.trimEnd()
+}
+
+// Rows just above the scrollback boundary checked for movement, and how far
+// (beyond the frame's height change) to look for where they went.
+const SHIFT_PROBE_ROWS = 8
+const SHIFT_SEARCH_SLACK = 64
+
+/**
+ * Whether transcript rows near the scrollback boundary moved to a different
+ * row (something above them changed height), as opposed to being edited in
+ * place. A changed row whose previous text now appears elsewhere in the
+ * nearby frame has moved; text that vanished was edited (a timer tick).
+ * Blank rows are ignored because they match anywhere.
+ */
+function rowsShiftedAcross(prev: Screen, next: Screen, boundary: number): boolean {
+  const lo = Math.max(0, boundary - SHIFT_PROBE_ROWS)
+  const hi = Math.min(boundary, prev.height)
+
+  if (hi <= lo) {
+    return false
+  }
+
+  const reach = Math.abs(next.height - prev.height) + SHIFT_SEARCH_SLACK
+  const from = Math.max(0, lo - reach)
+  const to = Math.min(next.height, hi + reach)
+  let nextRows: Map<string, number[]> | undefined
+
+  for (let y = lo; y < hi; y++) {
+    const before = readLine(prev, y)
+
+    if (!before.trim() || (y < next.height && readLine(next, y) === before)) {
+      continue
+    }
+
+    if (!nextRows) {
+      nextRows = new Map()
+
+      for (let ny = from; ny < to; ny++) {
+        const line = readLine(next, ny)
+        const rows = nextRows.get(line)
+        rows ? rows.push(ny) : nextRows.set(line, [ny])
+      }
+    }
+
+    if (nextRows.get(before)?.some(ny => ny !== y)) {
+      return true
+    }
+  }
+
+  return false
 }
 
 function fullResetSequence_CAUSES_FLICKER(
