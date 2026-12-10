@@ -1,6 +1,6 @@
 import { PassThrough } from 'node:stream'
 
-import { renderSync } from '@hermes/ink'
+import { renderSync, stringWidth } from '@hermes/ink'
 import React from 'react'
 import stripAnsi from 'strip-ansi'
 import { expect, it } from 'vitest'
@@ -8,6 +8,7 @@ import { expect, it } from 'vitest'
 import { buildProcessRows, PROCESS_RETAIN_SECONDS, type ProcessEntry } from '../app/processRoster.js'
 import { AgentsPanelView, buildProcessBlock, splitDockBudget } from '../components/agentsPanel.js'
 import { buildAgentRows, dockRowLimit } from '../lib/agentRows.js'
+import { PROCESS_GLYPH } from '../lib/processGlyph.js'
 import { DEFAULT_THEME } from '../theme.js'
 import type { SubagentProgress } from '../types.js'
 
@@ -99,6 +100,15 @@ it('reads the shared owner row shape (started_epoch + output_tail), ticking with
   // Once exited, elapsed freezes at its run time.
   const done = { ...owner, status: 'exited', exit_code: 0, exited_at: NOW - 5, completion_reason: 'exited' }
   expect(buildProcessRows([done], NOW * 1000)[0]).toMatchObject({ elapsedSeconds: 90, detail: 'exit 0 · 5s ago' })
+})
+
+it('uses process glyphs every terminal draws one cell wide, so the ticking row redraws in place', () => {
+  // ⚙/✔ are emoji-capable: Ink counts 2 cells, many terminals draw 1, and the
+  // incremental redraw of the elapsed digits lands a column off (`01s`, `524s`).
+  for (const { glyph } of Object.values(PROCESS_GLYPH)) {
+    expect(stringWidth(glyph), glyph).toBe(1)
+    expect(/\p{Extended_Pictographic}/u.test(glyph), glyph).toBe(false)
+  }
 })
 
 it('paints a Processes block under the agents without letting either block hide the other', () => {
