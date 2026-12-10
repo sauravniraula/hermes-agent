@@ -260,15 +260,23 @@ _YIELDED_NOTE = (
     "process_manage(action='poll'|'wait'|'log', session_id=...) to check on this command."
 )
 
+_AUTO_BACKGROUND_AFTER_NOTE = (
+    "This command was still running after {after:.0f}s, so it was moved to the background "
+    "(tools.auto_background_after) WITHOUT being killed. Do NOT re-run it. You will be notified when it "
+    "exits (notify_on_complete); continue with other work meanwhile. process_manage(action='poll'|'log', "
+    "session_id=...) shows its progress; avoid long blocking waits on it."
+)
+
 
 def yield_to_background_handler(
     *, command: str, env_type: str, cwd: Optional[str], effective_task_id: str,
-    task_id: Optional[str], session_key: str,
+    task_id: Optional[str], session_key: str, auto_after: Optional[float] = None,
 ):
     """Build the ``yield_handler`` a foreground ``env.execute`` calls when the tool thread is
-    asked to yield (a user message arrived mid-command). Local backend only: the live Popen
-    is adopted by the process registry as a notify-on-complete background session and the
-    partial output is returned to the model right away. Other backends return None (no
+    asked to yield (a user message arrived mid-command) or, with ``auto_after`` seconds set
+    (``tools.auto_background_after``), once the command has run that long. Local backend only:
+    the live Popen is adopted by the process registry as a notify-on-complete background session
+    and the partial output is returned to the model right away. Other backends return None (no
     adoptable host process) and the foreground wait continues."""
     if env_type != "local":
         return None
@@ -284,6 +292,7 @@ def yield_to_background_handler(
         return {
             "output": output_so_far, "returncode": None, "yielded_session_id": session.id, "pid": session.pid,
         }
+    _handler.auto_after = auto_after  # type: ignore[attr-defined]  # read by _wait_for_process
     return _handler
 
 

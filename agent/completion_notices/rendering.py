@@ -190,7 +190,7 @@ def completion_resumes_parent(evt: dict) -> bool:
         if evt.get("task_failure_notice"):
             return False
         return bool(evt.get("_sibling_resumes")) or evt.get("role") != "cron_run"
-    return evt.get("type") == "completion"
+    return evt.get("type") in ("completion", "tool_job")
 
 
 _CONTENT_POLICY_RECOVERY = (
@@ -555,6 +555,13 @@ def format_process_notification(evt: dict) -> str | None:
         return f"[IMPORTANT: {evt.get('message', '')}]"
     if evt_type == "async_delegation":
         return _format_async_delegation(evt)
+    if evt_type == "tool_job":
+        _failed = evt.get("exit_code", 0) not in (0, "0")
+        return (
+            f"[IMPORTANT: Background tool call {evt.get('session_id', 'unknown')} ({evt.get('tool', '?')}) "
+            f"{'failed' if _failed else 'finished'} after {_format_age(float(evt.get('duration') or 0))}. It was "
+            f"moved to the background (tools.auto_background_after) and this is its result.\n"
+            f"Call: {evt.get('command', 'unknown')}\nResult:\n{evt.get('output', '')}]")
     _sid, _cmd = evt.get("session_id", "unknown"), evt.get("command", "unknown")
     _attribution = _delegation_attribution_line(evt)
     if evt.get("handoff_note"):

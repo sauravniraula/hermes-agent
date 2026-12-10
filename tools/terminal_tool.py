@@ -1026,7 +1026,8 @@ from tools.terminal_tool_guards import (
     _foreground_background_guidance, _safe_command_preview, _validate_workdir,
     gateway_lifecycle_block, locked_skill_block, self_repo_block, trailing_amp_background_command,
 )
-from tools.terminal_tool_background import _YIELDED_NOTE, spawn_background_process, yield_to_background_handler
+from tools.terminal_tool_background import (
+    _AUTO_BACKGROUND_AFTER_NOTE, _YIELDED_NOTE, spawn_background_process, yield_to_background_handler)
 from tools.terminal_tool_result import _cwd_fallback_note, finalize_foreground_result
 
 
@@ -1410,9 +1411,10 @@ def _acquire_env(plan: _ExecPlan, task_id: Optional[str]) -> Any:
         return new_env
 
 
-def _yield_kwargs(command: str, **ctx) -> dict:
-    """``env.execute`` kwargs enabling yield-to-background (local backend only)."""
-    handler = yield_to_background_handler(command=command, **ctx)
+def _yield_kwargs(command: str, *, auto_after: Optional[float] = None, **ctx) -> dict:
+    """``env.execute`` kwargs enabling yield-to-background (local backend only): on a user message,
+    and after ``auto_after`` seconds (``tools.auto_background_after``) when set."""
+    handler = yield_to_background_handler(command=command, auto_after=auto_after, **ctx)
     return {"yield_handler": handler} if handler is not None else {}
 
 
@@ -1437,6 +1439,8 @@ def _run_foreground(
         from tools.context import clear_current_thread_interrupt
         clear_current_thread_interrupt()
 
+    auto_after: Optional[float] = None
+    from agent.tool_jobs import threshold_for
     for retry_count in range(max_retries + 1):
         try:
             command_cwd = _resolve_command_cwd(
@@ -1449,11 +1453,16 @@ def _run_foreground(
             # internal env.execute() consumers stay unbounded.
             # Only the session's inherited cwd may fall back (the result tells the model); a
             # ``workdir`` the model named is refused, or a typo would run ``rm -f ./*`` a level up.
+            # A metered (model-issued) command may also move itself to the background once it has run
+            # tools.auto_background_after seconds; Hermes' own control-plane commands never do.
+            auto_after = None
+            if metered:
+                auto_after = threshold_for("terminal", generic=False)
             result = env.execute(
                 command, timeout=effective_timeout, cwd=command_cwd, bounded_capture=True,
                 allow_cwd_fallback=not workdir,
                 **_yield_kwargs(command, env_type=env_type, cwd=command_cwd, effective_task_id=eff,
-                                task_id=task_id, session_key=session_key),
+                                task_id=task_id, session_key=session_key, auto_after=auto_after),
             )
             break
         except Exception as e:
@@ -1473,10 +1482,13 @@ def _run_foreground(
             return _error_json(_redact_terminal_error_text(f"Command execution failed: {type(e).__name__}: {e}"))
 
     if result.get("yielded_session_id"):  # handed to the background: no exit status yet
+        auto = result.get("yield_reason") == "auto"
         return json.dumps({
             "output": result.get("output", ""), "exit_code": None, "error": None,
-            "status": "yielded_to_background", "session_id": result["yielded_session_id"],
-            "pid": result.get("pid"), "notify_on_complete": True, "note": _YIELDED_NOTE,
+            "status": "auto_backgrounded" if auto else "yielded_to_background",
+            "session_id": result["yielded_session_id"],
+            "pid": result.get("pid"), "notify_on_complete": True,
+            "note": _AUTO_BACKGROUND_AFTER_NOTE.format(after=auto_after or 0) if auto else _YIELDED_NOTE,
             **({"cwd_fallback": note} if (note := _cwd_fallback_note(result.get("cwd_fallback"))) else {}),
         }, ensure_ascii=False)
     if metered:
