@@ -1083,6 +1083,21 @@ file_read_max_chars: 30000
 
 The agent also deduplicates file reads automatically — if the same file region is read twice and the file hasn't changed, a lightweight stub is returned instead of re-sending the content. This resets on context compression so the agent can re-read files after their content is summarized away.
 
+## Auto-Background for Slow Tool Calls
+
+A tool call that is still running after `tools.auto_background_after` seconds (default **10**) stops blocking the turn. The model gets a `running_in_background` result with a job id right away, the call keeps running, and its result arrives as a notification when it finishes, which starts a new turn like a background-process completion does.
+
+```yaml
+tools:
+  auto_background_after: 10   # seconds; 0 turns it off (calls block until they finish or time out)
+```
+
+- A foreground `terminal` command on the local backend is moved into the process registry (status `auto_backgrounded`), so `process_manage` can poll, log or kill it. Other tools keep running on their worker thread and report back as a `tool_job` notification.
+- Applies only where a late result can reach the agent: the CLI, TUI and Desktop. One-shot runs (`-q`/`-z`), cron, Kanban workers, subagents, messaging platforms and profiles with background notifications off keep blocking calls.
+- Never applies to tools that wait on you or manage background work themselves: `clarify`, `process_manage`, `delegate_task` and setup flows. Time spent on an approval prompt does not count toward the threshold.
+
+Profile-scoped; applies to new tool calls immediately.
+
 ## Tool Output Truncation Limits
 
 Three related caps control how much raw output a tool can return before Hermes truncates it:

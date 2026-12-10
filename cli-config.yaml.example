@@ -1477,6 +1477,11 @@ gateway:
 
 # Progressive disclosure controls exposure, not which tools are enabled.
 tools:
+  # Seconds a tool call may block the turn before it moves to the background (0 = never).
+  # The model gets a job id at once and the result arrives as a notification; a local
+  # terminal command becomes a tracked background process. CLI/TUI/Desktop only; never
+  # clarify, process_manage or delegate_task; approval-prompt time does not count.
+  auto_background_after: 10
   tool_search:
     enabled: "auto"  # "off" exposes all enabled tools directly.
     # Keep every tool in these toolsets eager; defer all other enabled tools.

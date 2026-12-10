@@ -1938,6 +1938,13 @@ DEFAULT_CONFIG = {
     # Working-set core tools stay eager, while the explicit ``defer`` list below
     # may include cold, event-triggered built-ins as well as plugin/MCP tools.
     "tools": {
+        # Seconds a tool call may block the turn before it moves to the background (0 = never). The model
+        # gets a job id right away and the call's result arrives as a notification when it finishes; a local
+        # terminal command becomes a tracked background process (poll/kill-able). Applies only where the
+        # result can come back (CLI, TUI, Desktop — not one-shot runs, cron, subagents or messaging
+        # platforms) and never to tools that wait on the user (clarify) or manage background work
+        # themselves (process_manage, delegate_task). Time spent on an approval prompt does not count.
+        "auto_background_after": 10,
         "tool_search": {
             # "auto"|"on" activates whenever any tool defers; "off" = pass-through, no bridge.
             # "auto" is currently an alias of "on", reserved for a future budget-gated mode.

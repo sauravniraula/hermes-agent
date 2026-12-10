@@ -893,11 +893,13 @@ def _abandoned_sequential_result(agent, ref: _ToolCallRef, message: str, result_
     return _ManagedToolResult(result=result_cls(message), args=ref.args, middleware_trace=ref.trace, blocked=False, dispatched=True)
 
 
-def _poll_sequential_future(agent, future, function_name: str, deadline: float | None, started: float, authorization_gate) -> tuple[str, Any]:
+def _poll_sequential_future(agent, future, function_name: str, deadline: float | None, started: float, authorization_gate,
+                            detach_after: float | None = None) -> tuple[str, Any]:
     """Wait for the worker in interrupt-poll slices, extending the deadline by human approval
-    wait; returns ``("done", result)``, ``("timeout", None)`` or ``("interrupted", None)``.
-    A disabled deadline still polls: this loop is what makes a non-cooperative tool
-    interruptible, so no deadline must not mean no interrupt checks."""
+    wait; returns ``("done", result)``, ``("timeout", None)``, ``("interrupted", None)`` or
+    ``("detached", None)`` once ``detach_after`` seconds (approval wait excluded) have passed —
+    ``tools.auto_background_after``. A disabled deadline still polls: this loop is what makes a
+    non-cooperative tool interruptible, so no deadline must not mean no interrupt checks."""
     _last_heartbeat = 0
     while True:
         wait_slice = _SEQUENTIAL_INTERRUPT_POLL_SECONDS
@@ -906,6 +908,11 @@ def _poll_sequential_future(agent, future, function_name: str, deadline: float |
             if remaining <= 0:
                 return "timeout", None
             wait_slice = min(wait_slice, remaining)
+        if detach_after is not None:
+            until_detach = started + detach_after + authorization_gate.excluded_seconds() - time.monotonic()
+            if until_detach <= 0 and not future.done():
+                return "detached", None
+            wait_slice = max(0.01, min(wait_slice, until_detach))
         try:
             return "done", future.result(timeout=wait_slice)
         except concurrent.futures.TimeoutError:
@@ -976,11 +983,22 @@ def _run_sequential_tool_execution_middleware(
         future = executor.submit(propagate_context_to_thread(_run))
     deadline = time.monotonic() + timeout_s if timeout_s is not None else None
     started = time.monotonic()
-    abandoned = False
+    abandoned = detached = False
+    # Prepared terminal batches keep their ordering guarantee: never detach one of their commands.
+    from agent import tool_jobs
+    detach_after = tool_jobs.threshold_for(function_name) if prepared is None else None
     try:
-        state, result = _poll_sequential_future(agent, future, function_name, deadline, started, authorization_gate)
+        state, result = _poll_sequential_future(
+            agent, future, function_name, deadline, started, authorization_gate, detach_after=detach_after)
         if state == "done":
             return result
+        if state == "detached":
+            job = tool_jobs.detach(function_name, ref.args, started=started, task_id=effective_task_id)
+            detached = True
+            future.add_done_callback(lambda f, _job=job: tool_jobs.complete_from_future(_job, f))
+            # The worker emits the real post_tool_call when it finishes; the placeholder emits none.
+            return _ManagedToolResult(result=tool_jobs.placeholder_result(job), args=ref.args,
+                                      middleware_trace=ref.trace, blocked=False, dispatched=True)
         if state == "interrupted":
             # interrupt() already fanned out to tracked tids, but this worker may have
             # registered after that ran; then 3s grace (mirrors the concurrent path).
@@ -1021,9 +1039,10 @@ def _run_sequential_tool_execution_middleware(
             _interrupt_worker_tids(agent, worker_tid)
         return _abandoned_sequential_result(agent, ref, message, result_cls, **outcome)
     finally:
-        # Never join a wedged worker (daemon pool also keeps it out of the atexit join).
+        # Never join a wedged worker (daemon pool also keeps it out of the atexit join); a detached
+        # call keeps running on its worker and publishes its result when it finishes.
         if prepared is None:
-            executor.shutdown(wait=not abandoned, cancel_futures=abandoned)
+            executor.shutdown(wait=not (abandoned or detached), cancel_futures=abandoned)
 
 
 def _safe_callback(callback, label: str, *args, **kwargs) -> None:
@@ -1367,6 +1386,10 @@ class _ConcurrentBatch:
         self.gate = _StartOrderGate(_start_order_gate_timeout(timeout_s))
         self.authorization_gate = _ConcurrentToolAuthorizationGate()
         self.timed_out_indices: set[int] = set()
+        # tools.auto_background_after: slots moved to the background (index -> ToolJob). The lock orders a
+        # worker's final write against the main thread's detach of the same slot.
+        self._slot_lock = threading.Lock()
+        self.detached: dict[int, Any] = {}
 
     def _dispatch_worker(self, index: int, ref: _ToolCallRef, scope_block, start_gate: _WorkerStartOnce) -> Optional[_ToolOutcome]:
         """Run one call through the middleware and synthesize its slot outcome; ``None`` when
@@ -1434,8 +1457,17 @@ class _ConcurrentBatch:
             start_gate = _WorkerStartOnce(self.gate, start_order, pc.name)
             try:
                 outcome = self._dispatch_worker(index, pc.ref(self.effective_task_id), pc.scope_block, start_gate)
-                if outcome is not None:
-                    self.results[index] = outcome
+                with self._slot_lock:
+                    job = self.detached.get(index)
+                    if job is None and outcome is not None:
+                        self.results[index] = outcome
+                if job is not None:
+                    from agent import tool_jobs
+                    if outcome is None:
+                        tool_jobs.complete(job, f"Error executing tool '{pc.name}': not started (batch abandoned)",
+                                           is_error=True)
+                    else:
+                        tool_jobs.complete(job, outcome.result, is_error=outcome.is_error)
             finally:
                 with contextlib.suppress(_BatchAbandoned):
                     start_gate.advance()  # keep later-ordered workers moving
@@ -1469,13 +1501,46 @@ class _ConcurrentBatch:
     def _running_names(self, not_done, future_to_index) -> list[str]:
         return [self.parsed_calls[future_to_index[f]].name for f in not_done if f in future_to_index]
 
+    def _detach_slow(self, futures, future_to_index, started: float, detach_after: dict[int, float]) -> list:
+        """Move every still-running slot past its ``tools.auto_background_after`` threshold (approval
+        wait excluded) to the background: its slot gets the placeholder result now, its worker publishes
+        the real one later. Returns the futures still to wait for."""
+        if not detach_after:
+            return futures
+        from agent import tool_jobs
+        elapsed = time.monotonic() - started - self.authorization_gate.excluded_seconds()
+        remaining = []
+        for f in futures:
+            i = future_to_index.get(f)
+            if i is None or f.done() or (after := detach_after.get(i)) is None or elapsed < after:
+                remaining.append(f)
+                continue
+            pc = self.parsed_calls[i]
+            with self._slot_lock:
+                if self.results[i] is not None:  # finished while we decided
+                    continue
+                ref = pc.ref(self.effective_task_id)
+                job = tool_jobs.detach(pc.name, ref.args, started=started, task_id=self.effective_task_id)
+                self.detached[i] = job
+                self.results[i] = _ToolOutcome(ref, tool_jobs.placeholder_result(job), elapsed, False, False)
+        return remaining
+
     def await_completion(self, futures, future_to_index, deadline: float | None) -> bool:
         """Wait with periodic heartbeats and interrupt checks; True when the batch was
         abandoned (deadline or interrupt) and the executor must not join its workers."""
         agent = self.agent
         _conc_start = time.time()
+        _detach_started = time.monotonic()
+        from agent import tool_jobs
+        detach_after = {i: t for i in future_to_index.values()
+                        if (t := tool_jobs.threshold_for(self.parsed_calls[i].name)) is not None}
         while True:
+            futures = self._detach_slow(futures, future_to_index, _detach_started, detach_after)
+            if not futures:
+                return False
             wait_timeout = 5.0
+            if detach_after:
+                wait_timeout = 0.5  # re-check thresholds promptly; cheap next to a 5s heartbeat slice
             if deadline is not None:
                 remaining = deadline + self.authorization_gate.excluded_seconds() - time.monotonic()
                 if remaining <= 0:
@@ -1543,10 +1608,11 @@ class _ConcurrentBatch:
             abandon_executor = self.await_completion(futures, future_to_index, deadline)
         finally:
             # Every abandoning exit releases gate-parked workers and leaves wedged threads
-            # detached rather than joining them; normal completion joins.
+            # detached rather than joining them; normal completion joins. Slots moved to the
+            # background (tools.auto_background_after) keep running, so they are never joined either.
             if abandon_executor:
                 self.gate.abandon()
-            executor.shutdown(wait=not abandon_executor, cancel_futures=abandon_executor)
+            executor.shutdown(wait=not (abandon_executor or self.detached), cancel_futures=abandon_executor)
 
 
 def _unfinished_tool_result(agent, ref: _ToolCallRef, *, timed_out: bool, timeout_s: float | None) -> tuple[str, float, Optional[str]]:

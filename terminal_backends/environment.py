@@ -600,6 +600,10 @@ class BaseEnvironment(LongLivedProcessMixin, ABC):
         drain_thread = _start_drain_thread(proc, output, drain_stop)
         _now = time.monotonic()
         deadline = _now + timeout
+        # A yield handler may also carry ``auto_after`` seconds (terminal.auto_background_after): past
+        # it the still-running command is handed off exactly as for a user-message yield.
+        _auto_after = getattr(yield_handler, "auto_after", None) if yield_handler is not None else None
+        auto_yield_at = _now + _auto_after if _auto_after and _auto_after > 0 else None
         _activity_state = {"last_touch": _now, "start": _now}
         trace = _WaitTrace(proc, timeout, enabled=_DEBUG_INTERRUPT, logger=logger)
         trace.enter()
@@ -621,7 +625,13 @@ class BaseEnvironment(LongLivedProcessMixin, ABC):
                     _kill_and_join()
                     return {**self._finalize_wait_result(output, output.render(suffix="\n[Command interrupted]"), 130),
                             "hermes_interrupted": True}
-                if yield_handler is not None and consume_yield(watch_interrupt_tid):
+                if yield_handler is not None:
+                    yield_reason = ("user" if consume_yield(watch_interrupt_tid)
+                                    else "auto" if auto_yield_at is not None and time.monotonic() >= auto_yield_at
+                                    else None)
+                else:
+                    yield_reason = None
+                if yield_reason is not None and yield_handler is not None:
                     drain_stop.set()
                     drain_thread.join(timeout=1)
                     try:
@@ -631,7 +641,9 @@ class BaseEnvironment(LongLivedProcessMixin, ABC):
                         handed = None
                     if handed is not None:
                         output.close_spill()
-                        return handed
+                        return {**handed, "yield_reason": yield_reason}
+                    if yield_reason == "auto":
+                        auto_yield_at = None  # one attempt: a refused handoff keeps the foreground wait
                     drain_stop.clear()
                     drain_thread = _start_drain_thread(proc, output, drain_stop)
                 if time.monotonic() > deadline:
