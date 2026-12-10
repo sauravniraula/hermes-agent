@@ -67,7 +67,9 @@ const lastOutputLine = (preview: string | undefined): string => {
 
 export const processVerdict = (row: ProcessRow, exitCode: number | null | undefined): string => {
   if (row.status === 'running') {
-    return row.detail ? `last: ${row.detail}` : 'starting'
+    // A quiet process (output redirected, `sleep`, a silent watcher) may never print; say so rather
+    // than claiming it is still starting for its whole life.
+    return row.detail ? `last: ${row.detail}` : 'running · no output'
   }
 
   const verdict = row.status === 'killed' || row.status === 'lost' ? row.status : `exit ${exitCode ?? '?'}`

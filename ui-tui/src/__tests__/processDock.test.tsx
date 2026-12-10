@@ -71,6 +71,11 @@ it('keeps running processes, ages finished ones out after the retention window, 
   expect(rows.map(r => r.id)).toEqual(['proc_run', 'killed', 'fresh'])
   expect(rows[0]).toMatchObject({ status: 'running', detail: 'last: bundled 300 modules', elapsedSeconds: 42 })
   expect(rows[2]).toMatchObject({ status: 'failed', detail: 'exit 1 · 5s ago', elapsedSeconds: 12 })
+  // A running process that never printed reads as running, not perpetually "starting".
+  expect(buildProcessRows([{ ...running, output_preview: '' }], NOW * 1000)[0]).toMatchObject({
+    status: 'running',
+    detail: 'running · no output'
+  })
   // A checkpoint-recovered exit without a timestamp never lingers as a phantom row.
   expect(buildProcessRows([{ ...exited('x', 1), exited_at: null }], NOW * 1000)).toEqual([])
 })
