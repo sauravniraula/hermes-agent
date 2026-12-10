@@ -60,7 +60,7 @@ export const processSummary = (block: ProcessBlock): string => {
   return [block.running ? T.running(block.running) : '', done ? T.done(done) : ''].filter(Boolean).join(' · ')
 }
 
-/** One `⚙ command · 42s · last: …` line per process; the exit verdict replaces the
+/** One `◆ command · 42s · last: …` line per process; the exit verdict replaces the
  * activity once the process has finished. */
 export function ProcessRowLine({ cols, row, t }: { cols: number; row: ProcessRow; t: Theme }) {
   const glyph = processGlyph(row.status, t)

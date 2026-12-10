@@ -3,10 +3,13 @@ import type { Theme } from '../theme.js'
 
 // Status→glyph lookup for background-process rows; the docked panel and the
 // /agents overlay render identical glyphs so the two never drift apart.
+// No emoji-capable codepoints (⚙ U+2699, ✔ U+2714): Ink measures them 2 cells while
+// many terminals draw them 1, so the row's incremental redraw lands a column off
+// and the ticking elapsed smears into `01s`, `524s` (stale digits left behind).
 
 export const PROCESS_GLYPH: Record<ProcessRow['status'], { color: (t: Theme) => string; glyph: string }> = {
-  running: { color: t => t.color.accent, glyph: '⚙' },
-  done: { color: t => t.color.statusGood, glyph: '✔' },
+  running: { color: t => t.color.accent, glyph: '◆' },
+  done: { color: t => t.color.statusGood, glyph: '✓' },
   failed: { color: t => t.color.error, glyph: '✘' },
   killed: { color: t => t.color.warn, glyph: '✘' },
   lost: { color: t => t.color.muted, glyph: '?' }
