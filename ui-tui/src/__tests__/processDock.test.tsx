@@ -80,6 +80,27 @@ it('keeps running processes, ages finished ones out after the retention window, 
   expect(buildProcessRows([{ ...exited('x', 1), exited_at: null }], NOW * 1000)).toEqual([])
 })
 
+it('reads the shared owner row shape (started_epoch + output_tail), ticking with the dock clock', () => {
+  // gateway/session_ancillary.py::process_snapshot sends no uptime_seconds / output_preview.
+  const owner: ProcessEntry = {
+    session_id: 'proc_owner',
+    command: 'ssh host -- install',
+    status: 'running',
+    exit_code: null,
+    started_epoch: NOW - 95,
+    exited_at: null,
+    completion_reason: null,
+    output_tail: 'fetching v0.2.6\nunpacking\n'
+  }
+
+  expect(buildProcessRows([owner], NOW * 1000)[0]).toMatchObject({ elapsedSeconds: 95, detail: 'last: unpacking' })
+  // Between polls the same snapshot keeps counting off the 1 s dock tick.
+  expect(buildProcessRows([owner], (NOW + 3) * 1000)[0]).toMatchObject({ elapsedSeconds: 98 })
+  // Once exited, elapsed freezes at its run time.
+  const done = { ...owner, status: 'exited', exit_code: 0, exited_at: NOW - 5, completion_reason: 'exited' }
+  expect(buildProcessRows([done], NOW * 1000)[0]).toMatchObject({ elapsedSeconds: 90, detail: 'exit 0 · 5s ago' })
+})
+
 it('paints a Processes block under the agents without letting either block hide the other', () => {
   const agents = Array.from({ length: 6 }, (_, i) => agent(`child-${i}`))
   const processes = buildProcessRows([running, exited('fresh', 5)], NOW * 1000)

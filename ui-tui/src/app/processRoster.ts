@@ -6,16 +6,21 @@ import { $uiState } from './uiStore.js'
 
 // Background `terminal(background=true)` processes owned by this session, as the
 // gateway's `process.list` reports them. Session-local presentation only.
+// Two producers answer `process.list`: the legacy sidecar sends `uptime_seconds` +
+// `output_preview`, the shared owner (gateway/session_ancillary.py) sends
+// `started_epoch` + `output_tail`. Read both.
 
 export interface ProcessEntry {
   session_id: string
   command?: string
   status?: string
   uptime_seconds?: number | null
+  started_epoch?: number | null
   exit_code?: number | null
   exited_at?: number | null
   completion_reason?: string | null
   output_preview?: string
+  output_tail?: string | null
 }
 
 export interface ProcessRow {
@@ -77,6 +82,16 @@ export const processVerdict = (row: ProcessRow, exitCode: number | null | undefi
   return `${verdict} · ${row.sinceExitSeconds}s ago`
 }
 
+/** Seconds the process ran (to exit) or has been running (to now). `started_epoch` is measured
+ * against the dock's own clock so it ticks between polls; `uptime_seconds` was "now" at poll time. */
+const elapsedSeconds = (entry: ProcessEntry, nowS: number, exitedAt: number, sinceExitSeconds: number): number => {
+  if (entry.started_epoch) {
+    return Math.max(0, Math.floor((exitedAt || nowS) - entry.started_epoch))
+  }
+
+  return Math.max(0, (entry.uptime_seconds ?? 0) - sinceExitSeconds)
+}
+
 /** Running processes first (longest running first), then recently exited ones
  * newest-exit first; exits older than the retention window are dropped. */
 export const buildProcessRows = (processes: readonly ProcessEntry[], nowMs: number): ProcessRow[] => {
@@ -94,8 +109,8 @@ export const buildProcessRows = (processes: readonly ProcessEntry[], nowMs: numb
 
     const row: ProcessRow = {
       command: (entry.command ?? '').replace(/\s+/g, ' ').trim() || 'background process',
-      detail: lastOutputLine(entry.output_preview),
-      elapsedSeconds: Math.max(0, entry.uptime_seconds ?? 0) - sinceExitSeconds,
+      detail: lastOutputLine(entry.output_preview || entry.output_tail || ''),
+      elapsedSeconds: elapsedSeconds(entry, nowS, exitedAt, sinceExitSeconds),
       id: entry.session_id,
       sinceExitSeconds,
       status
