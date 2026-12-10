@@ -271,13 +271,15 @@ _AUTO_BACKGROUND_AFTER_NOTE = (
 def yield_to_background_handler(
     *, command: str, env_type: str, cwd: Optional[str], effective_task_id: str,
     task_id: Optional[str], session_key: str, auto_after: Optional[float] = None,
+    control_markers: tuple[str, ...] = (),
 ):
     """Build the ``yield_handler`` a foreground ``env.execute`` calls when the tool thread is
     asked to yield (a user message arrived mid-command) or, with ``auto_after`` seconds set
     (``tools.auto_background_after``), once the command has run that long. Local backend only:
     the live Popen is adopted by the process registry as a notify-on-complete background session
     and the partial output is returned to the model right away. Other backends return None (no
-    adoptable host process) and the foreground wait continues."""
+    adoptable host process) and the foreground wait continues. ``control_markers`` are the
+    environment's wrapper markers, stripped from the adopted session's output at exit."""
     if env_type != "local":
         return None
 
@@ -286,7 +288,7 @@ def yield_to_background_handler(
         session = process_registry.adopt_local(
             proc, command=command, cwd=cwd, task_id=effective_task_id,
             owner_task_id=task_id or effective_task_id, session_key=session_key,
-            output_so_far=output_so_far + held_back)
+            output_so_far=output_so_far + held_back, control_markers=control_markers)
         _stamp_routing_if_gateway(process_registry, session, session_key)
         logger.info("foreground command yielded to background as %s (pid %s)", session.id, session.pid)
         return {

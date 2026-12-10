@@ -156,6 +156,9 @@ class ProcessSession:
                                                 # sweeps), per terminal(background=true, persist_on_release=true) (#41225)
     output_log: str = ""                        # file the process writes to (worker spawns; no pipe to lose)
     pty_fallback: str = ""                      # why a pty=true local spawn runs in pipe mode instead
+    # Wrapper control markers of an adopted foreground command (``__HERMES_CWD_*``, ``__HERMES_PIPE_*``):
+    # their lines are stripped from the buffer when the reader finishes. Not persisted.
+    control_markers: tuple[str, ...] = ()
     # Watcher/notification routing (persisted for crash recovery)
     watcher_platform: str = ""
     watcher_chat_id: str = ""
@@ -837,15 +840,17 @@ class ProcessRegistry(ProcessTerminationMixin, ProcessCheckpointMixin, ProcessOu
     def adopt_local(
         self, proc: subprocess.Popen, *, command: str, cwd: Optional[str], task_id: str = "",
         session_key: str = "", owner_task_id: str = "", output_so_far: str = "",
-        notify_on_complete: bool = True) -> ProcessSession:
+        notify_on_complete: bool = True, control_markers: tuple[str, ...] = ()) -> ProcessSession:
         """Take over a still-running foreground Popen as a tracked background session
         (yield-to-background: the user sent a message while the command was running).
         The caller has stopped its own drain thread; the registry's reader continues from
         the pipe's current position and ``output_so_far`` seeds the buffer so nothing
-        already captured is lost."""
+        already captured is lost. ``control_markers`` are the foreground wrapper's marker
+        lines, stripped from the output once the reader finishes."""
         session = self._new_session(command, task_id, owner_task_id, session_key, cwd)
         session.process = proc
         session.pid = proc.pid
+        session.control_markers = tuple(m for m in control_markers if m)
         session.host_start_time = self._safe_host_start_time(session.pid)
         session.notify_on_complete = notify_on_complete
         handed_pgid = getattr(proc, "_hermes_owned_pgid", None)
@@ -994,6 +999,8 @@ class ProcessRegistry(ProcessTerminationMixin, ProcessCheckpointMixin, ProcessOu
             tail = decoder.decode(b"", final=True)
             if tail:
                 append(tail)
+        if session.control_markers:
+            self._strip_control_lines(session)
         try:
             wait()
         except Exception as e:
@@ -1005,6 +1012,20 @@ class ProcessRegistry(ProcessTerminationMixin, ProcessCheckpointMixin, ProcessOu
             logger.warning("%s wait failed; recording known exit status: %s", label, e)
         self._finish_exited(session, exit_code())
 
+    @staticmethod
+    def _strip_control_lines(session: ProcessSession) -> None:
+        """Drop an adopted foreground command's wrapper marker lines (PIPESTATUS, cwd, cwd fallback)
+        from its buffer: the foreground path parses them out of its result, but after a handoff they
+        stream into the registry like ordinary output. Runs once the reader has drained the pipe,
+        after flushing whatever the secret scrubber held back, so the whole marker line is present."""
+        from terminal_backends.environment_session_env import _split_cwd_marker
+        with session._lock:
+            session._append_locked("", final=True)
+            output = session.output_buffer
+            for marker in session.control_markers:
+                while (split := _split_cwd_marker(output, marker)) is not None:
+                    output = split[1]
+            session.output_buffer = output
 
     def _env_poller_loop(self, session: ProcessSession, env: Any, log_path: str, pid_path: str, exit_path: str):
         """Background thread: poll a sandbox log file for non-local backends.
