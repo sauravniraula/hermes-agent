@@ -6,6 +6,9 @@ import pytest
 
 from hermes_cli.config import atomic_config_replace
 
+# These tests assert on <available_skills> rows; pin the pre-`off` default (full catalog).
+pytestmark = pytest.mark.usefixtures("full_skills_index")
+
 
 def _write_skill(root, name, *, directory=None, body=None):
     skill_dir = root / (directory or name)

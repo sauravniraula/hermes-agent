@@ -23,6 +23,8 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
+import pytest
+
 from hermes_constants import reset_hermes_home_override, set_hermes_home_override
 
 
@@ -98,6 +100,7 @@ def test_db_home_wins_on_bare_thread_without_override(tmp_path, monkeypatch):
     assert result["home"] == bot_home
 
 
+@pytest.mark.usefixtures("full_skills_index")
 def test_full_prompt_scoped_to_bot_on_bare_thread(tmp_path, monkeypatch):
     """Wiring test: SOUL.md identity, skills block, and profile line must ALL
     come from the bot's home when building on an unbound thread with the

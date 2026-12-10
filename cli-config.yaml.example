@@ -1231,10 +1231,10 @@ skills:
   # These settings select skills; auto_load only preloads already-selected skills.
 
   # How much of the skill catalog the system prompt carries:
-  #   full  — every skill as "name: description" (default)
+  #   off   — no catalog; the prompt only points at skills_list / skill_view (default)
   #   names — skill names only, grouped by category
-  #   off   — no catalog; the prompt only points at skills_list / skill_view
-  prompt_index: full
+  #   full  — every skill as "name: description"
+  prompt_index: off
 
   # Nudge the agent to create skills after complex tasks.
   # Every N tool-calling iterations, remind the model to consider saving a skill.

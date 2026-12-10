@@ -12,6 +12,9 @@ import pytest
 from agent import oneshot_footprint
 from agent.prompt_builder import build_skills_system_prompt
 
+# These tests assert on <available_skills> rows; pin the pre-`off` default (full catalog).
+pytestmark = pytest.mark.usefixtures("full_skills_index")
+
 
 @pytest.fixture
 def oneshot(monkeypatch):

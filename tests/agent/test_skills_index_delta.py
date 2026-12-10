@@ -7,9 +7,14 @@ import subprocess
 import sys
 from types import SimpleNamespace
 
+import pytest
+
 from agent import prompt_builder as pb
 from agent.skills_index_delta import stage_skills_index_note
 from agent.turn_context import consume_skills_index_note
+
+# These tests assert on <available_skills> rows; pin the pre-`off` default (full catalog).
+pytestmark = pytest.mark.usefixtures("full_skills_index")
 
 
 def _write_skill(skills, name, description):

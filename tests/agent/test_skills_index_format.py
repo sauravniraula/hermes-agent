@@ -11,6 +11,10 @@ from agent.prompt_builder import build_skills_system_prompt, clear_skills_system
 from agent.skill_utils import SKILL_PROMPT_DESC_LIMIT, clip_skill_description
 from agent.skills_index_delta import index_entries
 
+# These tests assert on <available_skills> rows; pin the pre-`off` default (full catalog).
+pytestmark = pytest.mark.usefixtures("full_skills_index")
+
+
 LONG = "Use when cutting, publishing, or abandoning a hermes-agent release and its notes."
 
 

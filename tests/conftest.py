@@ -448,6 +448,13 @@ def _isolate_hermes_home(_hermetic_environment):
     return
 
 
+@pytest.fixture
+def full_skills_index(monkeypatch):
+    """Unset ``skills.prompt_index`` means the full catalog (the pre-``off``-default behaviour) — for
+    tests that assert on ``<available_skills>`` rows without writing that key themselves."""
+    monkeypatch.setattr("agent.skill_utils.SKILL_PROMPT_INDEX_DEFAULT", "full")
+
+
 @pytest.fixture(autouse=True)
 def _reset_foreground_exit_fence():
     """A test that drives a hard-exit path raises the one-way foreground-spawn fence; lower it after."""

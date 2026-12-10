@@ -993,16 +993,16 @@ Longer rows cost prompt tokens on every session (about one token per four extra 
 
 ### Skill index size
 
-When the skill tools are loaded, the system prompt carries the skill catalog. Shrink or drop it with `prompt_index`:
+When the skill tools are loaded, the system prompt can carry the skill catalog. By default it does not: the prompt only says skills exist and how to find them. Choose how much to include with `prompt_index`:
 
 ```yaml
 skills:
-  prompt_index: names   # full (default) | names | off
+  prompt_index: full   # off (default) | names | full
 ```
 
-- `full` — every skill as `name: description`.
-- `names` — skill names only, grouped by category. Much smaller; the model routes on names alone.
-- `off` — no catalog. The prompt says skills exist and to find them with `skills_list` and load them with `skill_view(name)`. Skills you name explicitly, `skills.auto_load` and `/skill` preloads still work, but the model has to look up a skill before it can use one, and mid-session "skills changed" notes are not sent.
+- `off` (default) — no catalog. The prompt says skills exist and to find them with `skills_list` and load them with `skill_view(name)`. Skills you name explicitly, `skills.auto_load` and `/skill` preloads still work, but the model has to look up a skill before it can use one, and mid-session "skills changed" notes are not sent.
+- `names` — skill names only, grouped by category. The model routes on names alone.
+- `full` — every skill as `name: description`, the strongest routing signal at the highest token cost.
 
 Applies to new sessions; profile-scoped.
 
