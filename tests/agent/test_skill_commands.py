@@ -549,6 +549,7 @@ class TestBuildPreloadedSkillsPrompt:
 
 
 class TestDuplicateNamesAgreeAcrossSurfaces:
+    @pytest.mark.usefixtures("full_skills_index")
     def test_every_surface_resolves_duplicates_like_skill_view(self, tmp_path, monkeypatch):
         """#64392: list, prompt index, slash commands, skill_view, -s preload and cron agree. A same-tier
         duplicate is advertised only by its exact path and every loader names those paths; a cross-tier

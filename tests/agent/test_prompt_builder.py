@@ -25,6 +25,9 @@ from agent.prompt_builder import (
     drain_truncation_warnings,
 )
 
+# These tests assert on <available_skills> rows; pin the pre-`off` default (full catalog).
+pytestmark = pytest.mark.usefixtures("full_skills_index")
+
 
 @pytest.fixture(autouse=True)
 def _drain_truncation_warnings():

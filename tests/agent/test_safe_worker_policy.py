@@ -227,6 +227,7 @@ def test_safe_worker_bypasses_rule_readers_even_without_cli_flags(tmp_path, mode
             if event == "open" and Path(str(args[0])).name in selected and args[1] != "w":
                 reads.append(Path(str(args[0])).name)
         sys.addaudithook(audit)
+        import agent.skill_utils as _su; _su.SKILL_PROMPT_INDEX_DEFAULT = "full"  # assert on catalog rows
         from agent.prompt_builder import build_context_files_prompt, load_soul_md, build_skills_system_prompt
         from agent.skill_commands import build_preloaded_skills_prompt
         from agent.subdirectory_hints import SubdirectoryHintTracker

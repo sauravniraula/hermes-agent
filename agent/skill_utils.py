@@ -868,22 +868,23 @@ def get_skill_desc_limit() -> int:
 
 
 # skills.prompt_index: how much of the skill catalog the system prompt carries.
-#   full  — every skill as `name: description` (default)
+#   full  — every skill as `name: description`
 #   names — names only, grouped by category (descriptions dropped)
-#   off   — no catalog; a one-line pointer to skills_list / skill_view instead
+#   off   — no catalog; a one-line pointer to skills_list / skill_view instead (default)
 SKILL_PROMPT_INDEX_MODES = ("full", "names", "off")
+SKILL_PROMPT_INDEX_DEFAULT = "off"
 
 
 def get_skill_prompt_index_mode() -> str:
-    """skills.prompt_index from the active profile's config.yaml; ``"full"`` when unset or unrecognised.
-    YAML ``false``/``no`` read as ``"off"`` and ``true`` as ``"full"``. Read per call so each served
-    profile gets its own mode."""
+    """skills.prompt_index from the active profile's config.yaml; ``SKILL_PROMPT_INDEX_DEFAULT`` (``"off"``)
+    when unset or unrecognised. YAML ``false``/``no`` read as ``"off"`` and ``true`` as ``"full"``. Read per
+    call so each served profile gets its own mode."""
     val = _skills_cfg_get("prompt_index")
     if isinstance(val, bool):
         return "full" if val else "off"
     if isinstance(val, str) and (mode := val.strip().lower()) in SKILL_PROMPT_INDEX_MODES:
         return mode
-    return "full"
+    return SKILL_PROMPT_INDEX_DEFAULT
 
 
 def _normalize_skill_description(frontmatter: dict[str, Any]) -> str:

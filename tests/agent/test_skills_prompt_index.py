@@ -31,8 +31,8 @@ def _set_mode(home, raw: str) -> None:
 
 
 @pytest.mark.parametrize(("raw", "mode"), [
-    (None, "full"), ("full", "full"), ("names", "names"), ("off", "off"), (" OFF ", "off"),
-    ("false", "off"), ("no", "off"), ("true", "full"), ("bogus", "full"), ("3", "full"),
+    (None, "off"), ("full", "full"), ("names", "names"), ("off", "off"), (" OFF ", "off"),
+    ("false", "off"), ("no", "off"), ("true", "full"), ("bogus", "off"), ("3", "off"),
 ])
 def test_mode_parsing(home, raw, mode):
     if raw is not None:
@@ -40,13 +40,34 @@ def test_mode_parsing(home, raw, mode):
     assert get_skill_prompt_index_mode() == mode
 
 
-def test_full_is_the_default_and_carries_descriptions(home):
+def test_off_is_the_default_for_unset_profiles(home):
+    """Default and new profiles carry no skills.prompt_index: they get the pointer, not the catalog."""
+    prompt = build_skills_system_prompt()
+    assert "<available_skills>" not in prompt and "Drive the desktop." not in prompt
+    assert "skill_view(name)" in prompt
+
+
+def test_shipped_defaults_agree_on_off():
+    """config_defaults and the cli-config.yaml.example that seeds new profiles both say off."""
+    import re
+    from pathlib import Path
+
+    from hermes_cli.config_defaults import DEFAULT_CONFIG
+
+    assert DEFAULT_CONFIG["skills"]["prompt_index"] == "off"
+    example = (Path(__file__).resolve().parents[2] / "cli-config.yaml.example").read_text(encoding="utf-8")
+    assert re.findall(r"^  prompt_index:\s*(\S+)", example, re.M) == ["off"]
+
+
+def test_full_carries_descriptions(home):
+    _set_mode(home, "full")
     prompt = build_skills_system_prompt()
     assert "Drive the desktop." in prompt and "Pixel art sprites." in prompt
     assert set(index_entries(prompt)) == {"ascii-art", "pixel-art", "computer-use"}
 
 
 def test_names_mode_drops_every_description_but_keeps_every_name(home):
+    _set_mode(home, "full")
     full = build_skills_system_prompt()
     _set_mode(home, "names")
     names = build_skills_system_prompt()  # same process: the LRU must key on the mode

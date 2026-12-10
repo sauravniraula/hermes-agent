@@ -1402,9 +1402,9 @@ DEFAULT_CONFIG = {
         "platform_enabled": {},  # Per-platform allowlists narrow the profile ceiling; disabled wins.
         "external_dirs": [],   # e.g. ["~/.agents/skills", "/shared/team-skills"]
         "index_desc_limit": 60,  # skill-index description chars (60..1024); wider routes better, costs tokens
-        # How much of the skill catalog the system prompt carries: full (name + description), names
-        # (names only), off (no catalog — a one-line pointer to skills_list / skill_view).
-        "prompt_index": "full",
+        # How much of the skill catalog the system prompt carries: off (default — no catalog, a one-line
+        # pointer to skills_list / skill_view), names (names only), full (name + description).
+        "prompt_index": "off",
         # Where skill_manage-created skills go (empty = profile-local dir). When set, new skills land here
         # AND agent-facing instructions name this path; expanded (~, ${VAR}), relative to HERMES_HOME.
         "create_dir": "",
