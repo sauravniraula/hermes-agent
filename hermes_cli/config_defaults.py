@@ -1966,9 +1966,9 @@ DEFAULT_CONFIG = {
             # Absolute cap on the embedded listing in tokens (chars/4), regardless of context size.
             # Range 200..60000.
             "listing_max_tokens": 4000,
-            # Only these toolsets stay eager; None = legacy, [] = defer all. Default keeps file and
-            # terminal eager and defers everything else (skills, web, browser, ...) behind the bridge.
-            "eager_toolsets": ["file", "terminal"],
+            # Only these toolsets stay eager; None = legacy, [] = defer all. Default keeps file,
+            # terminal and skills eager and defers everything else (web, browser, ...) behind the bridge.
+            "eager_toolsets": ["file", "terminal", "skills"],
             "defer_toolsets": [],  # Additional whole toolsets to defer; eager_toolsets wins.
             # Cold, event-triggered built-ins deferred by default; an explicit list replaces these.
             # [] clears per-tool defaults, not MCP/plugin or whole-toolset deferral.
