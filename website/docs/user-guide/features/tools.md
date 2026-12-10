@@ -283,6 +283,11 @@ terminal:
   process_wait_auto_notify: false
 ```
 
+A `wait` on a process that already has `notify_on_complete` (an auto-backgrounded command, or one started
+with `notify_on_complete=true`) does not block for long: it returns after at most
+`terminal.notified_wait_max_seconds` (default 15) and tells the agent to end its turn, since the exit
+arrives as a message. The same delivery conditions as above apply. Set it to `0` to honour the requested wait.
+
 Completed background commands retain their exit status and captured output in the
 active profile. Resume the conversation that launched the command (or its
 compressed continuation), then use the original `session_id` with
