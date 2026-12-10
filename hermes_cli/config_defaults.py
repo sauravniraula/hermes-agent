@@ -311,6 +311,9 @@ DEFAULT_CONFIG = {
         # disables.
         "oneshot_completion_wait_seconds": 600.0,
         "process_wait_auto_notify": True,  # 2 unchanged wait/poll -> notify_on_complete + stop; False = old polling
+        # process_manage wait on a running notify_on_complete process (its exit already arrives as a message)
+        # is cut to this many seconds and the agent is told to stop waiting. 0 = honour the requested wait.
+        "notified_wait_max_seconds": 15,
         # Env vars passed into sandboxed terminal/execute_code (plus skill-declared required_environment_variables).
         "env_passthrough": [],
         "client_env_passthrough": [],  # Extra non-secret toolchain names a CLI/TUI client sends for its tools

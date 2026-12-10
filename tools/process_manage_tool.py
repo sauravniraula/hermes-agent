@@ -17,7 +17,8 @@ PROCESS_SCHEMA = {
         "Completed results remain retrievable by session_id when resuming their owning conversation "
         "(up to 7 days, newest 64 results per profile; rolling output tail). "
         "poll: status + new output. log: full output, paged. wait: block "
-        "until exit or timeout (partial output on timeout). write vs "
+        "until exit or timeout (partial output on timeout); on a notify_on_complete process it returns "
+        "after a short window and the exit arrives later as a message. write vs "
         "submit: submit appends Enter — use it to answer prompts; write "
         "sends raw bytes, no newline. close: EOF stdin. kill: terminate. "
         "handoff (subagents only): transfer a running process you started to your parent agent, which then "
@@ -102,8 +103,13 @@ def _handle_process(args, **kw):
         if not allowed:
             return json.dumps(_not_found(session_id), ensure_ascii=False)
         handler, redact = _SESSION_ACTIONS[action]
-        from tools.process_registry_wait_policy import apply_wait_poll_policy
-        result = apply_wait_poll_policy(action, session_id, handler(session_id, args))
+        from tools.process_registry_wait_policy import apply_wait_poll_policy, cap_notified_wait
+        capped = None
+        if action == "wait":
+            capped = cap_notified_wait(session_id, args.get("timeout"))
+            if capped is not None:
+                args = {**args, "timeout": capped[0]}
+        result = apply_wait_poll_policy(action, session_id, handler(session_id, args), capped=capped)
         return json.dumps(_redact_process_result(result) if redact else result, ensure_ascii=False)
     return tool_error(f"Unknown process action: {action}. Use: list, poll, log, wait, kill, write, submit, close, handoff")
 

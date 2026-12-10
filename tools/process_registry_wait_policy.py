@@ -149,9 +149,76 @@ def _promote(registry, session) -> None:
     logger.info("process %s: repeated wait/poll with no new output; auto-enabled notify_on_complete", session.id)
 
 
-def apply_wait_poll_policy(action: str, session_id: str, result: dict) -> dict:
-    """Post-process one ``process_manage`` session action result (see module docstring)."""
-    if not isinstance(result, dict) or not _enabled():
+_DEFAULT_NOTIFIED_WAIT_MAX = 15
+
+_CAPPED_WAIT_NOTE = (
+    "Wait capped at {cap}s (requested {requested}s): this process already has notify_on_complete, so a "
+    "message with its exit code and final output starts a new turn automatically when it exits, even after "
+    "you end this turn. Do NOT call process_manage wait or poll on {sid} again, and do not sleep or loop to "
+    "wait for it. If you have other work, do it now; otherwise end your turn with a one-line status and "
+    "report the result when the completion message arrives."
+)
+
+
+def _notified_wait_max() -> int | None:
+    """``terminal.notified_wait_max_seconds`` (default 15; 0 or false = no cap)."""
+    from hermes_cli.config import cfg_get
+    try:
+        raw = cfg_get(_effective_config(), "terminal", "notified_wait_max_seconds",
+                      default=_DEFAULT_NOTIFIED_WAIT_MAX)
+    except Exception:  # a broken config.yaml must not break process_manage
+        logger.debug("notified_wait_max_seconds unreadable; using default", exc_info=True)
+        raw = _DEFAULT_NOTIFIED_WAIT_MAX
+    if raw is False:
+        return None
+    try:
+        value = int(raw)
+    except (TypeError, ValueError):
+        return _DEFAULT_NOTIFIED_WAIT_MAX
+    return value if value > 0 else None
+
+
+def cap_notified_wait(session_id: str, timeout) -> tuple[int, int] | None:
+    """``(cap, requested)`` when a ``wait`` on *session_id* should be shortened, else None. A
+    running process whose completion already reaches this caller (``notify_on_complete`` set and
+    deliverable) needs no long blocking wait: the window shrinks to
+    ``terminal.notified_wait_max_seconds`` so a near-done process still returns its exit inline,
+    and the completion message covers the rest."""
+    cap = _notified_wait_max()
+    if cap is None:
+        return None
+    from terminal_backends.process_registry import process_registry
+    from terminal_backends.process_registry_wait import max_wait_timeout
+    try:
+        requested = int(timeout) if timeout is not None else max_wait_timeout()
+    except (TypeError, ValueError):
+        return None  # registry.wait reports the bad value
+    if requested <= cap:
+        return None
+    session = process_registry.get(session_id)
+    if session is None or session.exited or not session.notify_on_complete:
+        return None
+    try:
+        if not _can_deliver_completion() or not _caller_receives_completion(session):
+            return None
+    except Exception:
+        logger.debug("notified-wait delivery check failed; keeping the requested wait", exc_info=True)
+        return None
+    return cap, requested
+
+
+def apply_wait_poll_policy(action: str, session_id: str, result: dict, *,
+                           capped: tuple[int, int] | None = None) -> dict:
+    """Post-process one ``process_manage`` session action result (see module docstring).
+    ``capped`` is ``(cap, requested)`` for a ``wait`` that ``cap_notified_wait`` shortened."""
+    if not isinstance(result, dict):
+        return result
+    if capped is not None and action == "wait" and result.get("status") == "timeout":
+        _forget(session_id)
+        result["notify_on_complete"] = True
+        result["timeout_note"] = _CAPPED_WAIT_NOTE.format(cap=capped[0], requested=capped[1], sid=session_id)
+        return result
+    if not _enabled():
         return result
     from terminal_backends.process_registry import process_registry
     session = process_registry.get(session_id)

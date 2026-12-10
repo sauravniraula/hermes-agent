@@ -260,3 +260,24 @@ def test_terminal_command_becomes_a_tracked_background_process(monkeypatch, tmp_
         assert process_registry.poll(r["session_id"])["status"] == "running"
     finally:
         process_registry.kill_process(r["session_id"])
+
+
+@pytest.mark.live_system_guard_bypass
+def test_auto_backgrounded_command_output_has_no_wrapper_markers(monkeypatch, tmp_path, can_deliver):
+    """The foreground wrapper's PIPESTATUS / cwd marker lines print after the command; once the command
+    is adopted they reach the registry, and must be stripped before its result and completion go out."""
+    from tools.terminal_tool import terminal_tool
+
+    monkeypatch.setenv("HERMES_HOME", str(tmp_path))
+    monkeypatch.setattr(tool_jobs, "auto_background_after", lambda: 0.5)
+    r = json.loads(terminal_tool("echo started; sleep 2; echo done | cat", task_id="auto-bg-markers", timeout=60))
+    try:
+        assert r["status"] == "auto_backgrounded", r
+        done = process_registry.wait(r["session_id"], timeout=20)
+        assert done["status"] == "exited" and done["exit_code"] == 0, done
+        assert "started" in done["output"] and "done" in done["output"]
+        assert "__HERMES_" not in done["output"], done["output"]
+        session = process_registry.get(r["session_id"])
+        assert session is not None and "__HERMES_" not in session.output_buffer
+    finally:
+        process_registry.kill_process(r["session_id"])

@@ -1418,6 +1418,12 @@ def _yield_kwargs(command: str, *, auto_after: Optional[float] = None, **ctx) ->
     return {"yield_handler": handler} if handler is not None else {}
 
 
+def _wrapper_markers(env: Any) -> tuple[str, ...]:
+    """The environment's command-wrapper marker strings, for an adopted command's output."""
+    return tuple(m for m in (getattr(env, name, "") for name in (
+        "_pipe_marker", "_cwd_marker", "_cwd_fallback_marker")) if isinstance(m, str) and m)
+
+
 def _run_foreground(
     command: str, env: Any, plan: _ExecPlan, *,
     task_id: Optional[str], session_id: Optional[str], session_key: str, cwd_key: str,
@@ -1462,7 +1468,8 @@ def _run_foreground(
                 command, timeout=effective_timeout, cwd=command_cwd, bounded_capture=True,
                 allow_cwd_fallback=not workdir,
                 **_yield_kwargs(command, env_type=env_type, cwd=command_cwd, effective_task_id=eff,
-                                task_id=task_id, session_key=session_key, auto_after=auto_after),
+                                task_id=task_id, session_key=session_key, auto_after=auto_after,
+                                control_markers=_wrapper_markers(env)),
             )
             break
         except Exception as e:
