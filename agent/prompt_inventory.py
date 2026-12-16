@@ -27,17 +27,17 @@ def prompt_inventory(
 ) -> dict:
     """``visible_tools`` are the defs the model receives (after Tool Search assembly); the full set is
     rebuilt for the same toolsets with assembly skipped, as the ``tool_call`` bridge dispatches against."""
-    import model_tools
+    from tools import schemas
 
     visible_defs = list(visible_tools or [])
     visible = {_name(t) for t in visible_defs} - {""}
-    full = model_tools.get_tool_definitions(enabled_toolsets=enabled_toolsets, disabled_toolsets=disabled_toolsets,
-                                            quiet_mode=True, skip_tool_search_assembly=True) or []
+    full = schemas.get_tool_definitions(enabled_toolsets=enabled_toolsets, disabled_toolsets=disabled_toolsets,
+                                        quiet_mode=True, skip_tool_search_assembly=True) or []
     skip = _BRIDGE_TOOLS | set(drops)
     names = {_name(t) for t in full} | visible  # visible-only extras: memory-provider tools injected post-build
     by_toolset: dict[str, list[str]] = {}
     for name in sorted(names - skip - {""}):
-        by_toolset.setdefault(model_tools.get_toolset_for_tool(name) or "other", []).append(name)
+        by_toolset.setdefault(schemas.get_toolset_for_tool(name) or "other", []).append(name)
     all_names = {n for group in by_toolset.values() for n in group}
     deferred = all_names - visible
     bridge_desc = next((str((t.get("function") or {}).get("description") or "")

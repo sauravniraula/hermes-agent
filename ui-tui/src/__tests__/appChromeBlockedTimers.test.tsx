@@ -3,7 +3,7 @@ import { PassThrough } from 'stream'
 import { renderSync } from '@hermes/ink'
 import { stripAnsi } from '@hermes/shared/ansi'
 import React from 'react'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } from 'vitest'
 
 import { GatewayProvider } from '../app/gatewayContext.js'
 import type { AppLayoutProps, OverlayState, UiState } from '../app/interfaces.js'
@@ -33,7 +33,7 @@ vi.mock('../config/env.js', async importOriginal => {
 })
 
 type StatusRuleProps = React.ComponentProps<typeof StatusRule>
-type IntervalSpy = ReturnType<typeof vi.spyOn<typeof globalThis, 'setInterval'>>
+type IntervalSpy = MockInstance
 
 // Fixed wall clock so the rendered elapsed read-outs are exact strings rather
 // than whatever the machine's clock happens to produce mid-test.
@@ -71,9 +71,9 @@ const mountTree = (tree: React.ReactElement, { interactive = false } = {}) => {
 
   const instance = renderSync(tree, {
     patchConsole: false,
-    stderr: stderr as NodeJS.WriteStream,
-    stdin: stdin as NodeJS.ReadStream,
-    stdout: stdout as NodeJS.WriteStream
+    stderr: stderr as unknown as NodeJS.WriteStream,
+    stdin: stdin as unknown as NodeJS.ReadStream,
+    stdout: stdout as unknown as NodeJS.WriteStream
   })
 
   mounted.push(() => {
@@ -149,8 +149,13 @@ const layoutProps: AppLayoutProps = {
   actions: {
     activateLiveSession: () => {},
     answerApproval: () => {},
+    answerApprovalTell: () => {},
+    answerClarifyQuestion: () => {},
     answerSecret: () => {},
     answerSudo: () => {},
+    answerVaultCode: () => {},
+    answerVaultSaveLogin: () => {},
+    answerVaultUnlock: () => {},
     cancelClarify: () => {},
     clearSelection: () => {},
     closeLiveSession: () => Promise.resolve(null),
@@ -169,6 +174,7 @@ const layoutProps: AppLayoutProps = {
     input: '',
     inputBuf: [],
     pagerPageSize: 10,
+    pasteHint: null,
     queueEditIdx: null,
     queuedDisplay: [],
     submit: () => {},
@@ -222,7 +228,7 @@ const mountLayout = (overlay: Partial<OverlayState> = {}, ui: Partial<UiState> =
 const flush = () => new Promise(resolve => setTimeout(resolve, 20))
 
 let intervalSpy: IntervalSpy
-let nowSpy: ReturnType<typeof vi.spyOn<typeof Date, 'now'>>
+let nowSpy: MockInstance
 
 beforeEach(() => {
   resetOverlayState()
@@ -464,12 +470,12 @@ describe('status-chrome timers track the current overlay model', () => {
   const nonOccluding: Array<[string, Partial<OverlayState>]> = [
     ['agents', { agents: true }],
     ['approval', { approval: { command: 'ls', requestId: 'a-1' } as OverlayState['approval'] }],
-    ['billing', { billing: { kind: 'credits' } as OverlayState['billing'] }],
+    ['billing', { billing: { kind: 'credits' } as unknown as OverlayState['billing'] }],
     ['clarify', { clarify: { questions: [{ choices: null, qid: 'q0', question: 'which?' }], requestId: 'c-1' } }],
-    ['confirm', { confirm: { onConfirm: () => {}, prompt: 'sure?' } as OverlayState['confirm'] }],
+    ['confirm', { confirm: { detail: 'sure?', onConfirm: () => {}, title: 'Confirm' } }],
     ['journey', { journey: true }],
     ['secret', { secret: { envVar: 'TOKEN', prompt: 'token?' } as OverlayState['secret'] }],
-    ['subscription', { subscription: { kind: 'expired' } as OverlayState['subscription'] }],
+    ['subscription', { subscription: { kind: 'expired' } as unknown as OverlayState['subscription'] }],
     ['sudo', { sudo: { requestId: 'sudo-1' } as OverlayState['sudo'] }]
   ]
 

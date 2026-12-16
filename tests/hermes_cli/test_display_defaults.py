@@ -5,7 +5,7 @@ from types import SimpleNamespace
 import pytest
 
 from hermes_cli.config import atomic_config_write, load_config
-from hermes_cli.cli_config_load import _cli_config_defaults
+from hermes_cli import cli_config_load
 from hermes_cli import main
 
 
@@ -20,7 +20,8 @@ def test_display_defaults_and_explicit_overrides(tmp_path, monkeypatch, override
         atomic_config_write(tmp_path / "config.yaml", {"display": override})
     expected = override or {"interface": "tui", "compact": True, "skin": "mono"}
     config = load_config()
-    cli_display = _cli_config_defaults()["display"]
+    monkeypatch.setattr(cli_config_load, "_mirror_config_to_env", lambda *a, **k: None)
+    cli_display = cli_config_load.load_cli_config()["display"]
     for key, value in expected.items():
         assert config["display"][key] == value
         if override is None:

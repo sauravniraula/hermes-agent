@@ -72,42 +72,64 @@ it('keeps running processes, ages finished ones out after the retention window, 
   expect(rows.map(r => r.id)).toEqual(['proc_run', 'killed', 'fresh'])
   expect(rows[0]).toMatchObject({ status: 'running', detail: 'last: bundled 300 modules', elapsedSeconds: 42 })
   expect(rows[2]).toMatchObject({ status: 'failed', detail: 'exit 1 · 5s ago', elapsedSeconds: 12 })
-  // A running process that never printed reads as running, not perpetually "starting".
-  expect(buildProcessRows([{ ...running, output_preview: '' }], NOW * 1000)[0]).toMatchObject({
-    status: 'running',
-    detail: 'running · no output'
-  })
   // A checkpoint-recovered exit without a timestamp never lingers as a phantom row.
   expect(buildProcessRows([{ ...exited('x', 1), exited_at: null }], NOW * 1000)).toEqual([])
 })
 
-it('reads the shared owner row shape (started_epoch + output_tail), ticking with the dock clock', () => {
-  // gateway/session_ancillary.py::process_snapshot sends no uptime_seconds / output_preview.
-  const owner: ProcessEntry = {
-    session_id: 'proc_owner',
-    command: 'ssh host -- install',
+it('reads a silent process as running once it outlives the startup grace, not starting forever', () => {
+  // A daemon that redirects all output to a file (`exec x11vnc ... >log 2>&1`) never prints.
+  const silent = (id: string, uptime: number): ProcessEntry => ({
+    session_id: id,
+    command: 'exec x11vnc -forever',
     status: 'running',
-    exit_code: null,
-    started_epoch: NOW - 95,
-    exited_at: null,
-    completion_reason: null,
-    output_tail: 'fetching v0.2.6\nunpacking\n'
-  }
+    uptime_seconds: uptime,
+    output_preview: ''
+  })
 
-  expect(buildProcessRows([owner], NOW * 1000)[0]).toMatchObject({ elapsedSeconds: 95, detail: 'last: unpacking' })
-  // Between polls the same snapshot keeps counting off the 1 s dock tick.
-  expect(buildProcessRows([owner], (NOW + 3) * 1000)[0]).toMatchObject({ elapsedSeconds: 98 })
-  // Once exited, elapsed freezes at its run time.
-  const done = { ...owner, status: 'exited', exit_code: 0, exited_at: NOW - 5, completion_reason: 'exited' }
-  expect(buildProcessRows([done], NOW * 1000)[0]).toMatchObject({ elapsedSeconds: 90, detail: 'exit 0 · 5s ago' })
+  const rows = buildProcessRows([silent('young', 1), silent('old', 57_830)], NOW * 1000)
+
+  expect(rows.find(r => r.id === 'young')).toMatchObject({ status: 'running', detail: 'starting' })
+  expect(rows.find(r => r.id === 'old')).toMatchObject({ status: 'running', detail: 'running' })
 })
 
-it('uses process glyphs every terminal draws one cell wide, so the ticking row redraws in place', () => {
-  // ⚙/✔ are emoji-capable: Ink counts 2 cells, many terminals draw 1, and the
-  // incremental redraw of the elapsed digits lands a column off (`01s`, `524s`).
+it("reads the shared gateway owner's process rows: elapsed from started_epoch, last line from output_tail", () => {
+  // The owner answers `process.list` with `started_epoch` + `output_tail`, never `uptime_seconds` / `output_preview`.
+  const owner = (id: string, startedAgo: number, tail: string, exitedAgo?: number): ProcessEntry => ({
+    session_id: id,
+    command: 'exec x11vnc -forever',
+    status: exitedAgo == null ? 'running' : 'exited',
+    started_epoch: NOW - startedAgo,
+    exited_at: exitedAgo == null ? null : NOW - exitedAgo,
+    exit_code: exitedAgo == null ? null : 0,
+    output_tail: tail
+  })
+
+  const rows = buildProcessRows(
+    [owner('silent', 57_830, ''), owner('chatty', 30, 'listening on :5900\n'), owner('done', 20, '', 5)],
+    NOW * 1000
+  )
+
+  expect(rows.find(r => r.id === 'silent')).toMatchObject({ elapsedSeconds: 57_830, detail: 'running' })
+  expect(rows.find(r => r.id === 'chatty')).toMatchObject({ elapsedSeconds: 30, detail: 'last: listening on :5900' })
+  expect(rows.find(r => r.id === 'done')).toMatchObject({ status: 'done', elapsedSeconds: 15 })
+})
+
+it('shows the latest redraw of a carriage-return progress line, not the first', () => {
+  const progress = Array.from({ length: 100 }, (_, i) => `progress ${i}%`).join('\r')
+  const [row] = buildProcessRows(
+    [{ command: 'download', output_tail: `${progress}\r`, session_id: 'p', started_epoch: NOW - 30, status: 'running' }],
+    NOW * 1000
+  )
+
+  expect(row?.detail).toBe('last: progress 99%')
+})
+
+it('draws every process glyph in one cell, so a ticking row repaints in place', () => {
+  // Ink measures text-default emoji (⚙ ✔) as two cells where terminals draw one; a row whose
+  // elapsed time ticks then repaints one column off (`019s · runnng`).
   for (const { glyph } of Object.values(PROCESS_GLYPH)) {
-    expect(stringWidth(glyph), glyph).toBe(1)
-    expect(/\p{Extended_Pictographic}/u.test(glyph), glyph).toBe(false)
+    expect(stringWidth(glyph)).toBe(1)
+    expect(/\p{Emoji}/u.test(glyph)).toBe(false)
   }
 })
 

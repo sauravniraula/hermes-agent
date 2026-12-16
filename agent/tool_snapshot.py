@@ -9,7 +9,7 @@ from collections import OrderedDict
 from typing import Optional
 
 from hermes_cli.toolset_policy import profile_allows_toolset
-from tools.mcp.common import _core
+from tools.user_device.schema import apply_device_parameter
 
 logger = logging.getLogger("tools.mcp.client")
 
@@ -390,6 +390,8 @@ def restore_agent_tool_prefix(agent, saved) -> bool:
     _reinject_authorized_dynamic_tools(agent, merged, merged_names)
     merged, merged_names = _drop_session_tools(agent, merged, merged_names)
     merged = _refresh_name_dependent_defs(merged, {_def_name(d) for d in pinned_defs} - merged_names, fresh)
+    # A pin keeps its bytes, except the ``device`` parameter, which follows the device this agent was built for.
+    merged = apply_device_parameter(agent, merged)
     changed = merged != fresh_defs
     if changed:
         with _agent_tools_lock:
