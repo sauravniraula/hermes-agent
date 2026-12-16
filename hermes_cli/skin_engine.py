@@ -478,11 +478,17 @@ def default_skin_name() -> str:
         return "default"
 
 
+def configured_skin_name(config: object) -> str:
+    """Normalized ``display.skin`` setting (:func:`default_skin_name` when config, display, or skin is
+    unset or malformed)."""
+    display = config.get("display") if isinstance(config, dict) else None
+    skin_name = display.get("skin") if isinstance(display, dict) else None
+    return skin_name.strip() if isinstance(skin_name, str) and skin_name.strip() else default_skin_name()
+
+
 def init_skin_from_config(config: dict) -> None:
     """Initialize the active skin from CLI config at startup."""
-    display = config.get("display") or {}
-    skin_name = display.get("skin") if isinstance(display, dict) else None
-    set_active_skin(skin_name.strip() if isinstance(skin_name, str) and skin_name.strip() else default_skin_name())
+    set_active_skin(configured_skin_name(config))
 
 
 def _active_branding(key: str, fallback: str) -> str:

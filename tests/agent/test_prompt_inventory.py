@@ -17,8 +17,8 @@ _FULL = [_td(n) for n in _TOOLSET]
 def _run(visible, **kwargs):
     from agent.prompt_inventory import prompt_inventory
 
-    with patch("model_tools.get_tool_definitions", return_value=_FULL) as get_defs, \
-         patch("model_tools.get_toolset_for_tool", side_effect=_TOOLSET.get):
+    with patch("tools.schemas.get_tool_definitions", return_value=_FULL) as get_defs, \
+         patch("tools.schemas.get_toolset_for_tool", side_effect=_TOOLSET.get):
         result = prompt_inventory(visible, ["file", "terminal", "skills", "web"], ["x"], **kwargs)
     assert get_defs.call_args.kwargs["skip_tool_search_assembly"] is True
     assert get_defs.call_args.kwargs["disabled_toolsets"] == ["x"]

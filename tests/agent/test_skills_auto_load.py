@@ -121,7 +121,7 @@ class TestSharedPromptPath:
             deferred = _bare_agent("deferred")
             deferred.valid_tool_names = set(bridge)
             deferred.enabled_toolsets, deferred.disabled_toolsets = ["file", "skills"], ["web"]
-            with patch("model_tools.get_tool_definitions",
+            with patch("tools.schemas.get_tool_definitions",
                        return_value=_defs("terminal", "skill_view", "skill_manage")) as get_defs:
                 prompt = deferred._build_system_prompt()
             assert "ORIGINAL SKILL BYTES" in prompt and "<available_skills>" not in prompt
@@ -131,5 +131,5 @@ class TestSharedPromptPath:
 
             no_skills = _bare_agent("bridge-no-skills")
             no_skills.valid_tool_names = set(bridge)
-            with patch("model_tools.get_tool_definitions", return_value=_defs("terminal", "read_file")):
+            with patch("tools.schemas.get_tool_definitions", return_value=_defs("terminal", "read_file")):
                 assert "ORIGINAL SKILL BYTES" not in no_skills._build_system_prompt()

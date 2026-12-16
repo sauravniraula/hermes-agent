@@ -27,7 +27,7 @@ def profile_enabled_toolsets(config: dict) -> list[str] | None:
 
 def _profile_tool_names(config: dict, selected: list[str]) -> set[str]:
     from agent.skill_utils import parse_config_string_list
-    from tools.mcp.common import mcp_server_enabled
+    from tools.mcp.models import mcp_server_enabled
     from tools.registry import registry
     from tools.toolsets import _apply_toolset_selection
 
