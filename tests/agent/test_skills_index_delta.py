@@ -10,8 +10,6 @@ import sys
 import pytest
 from types import SimpleNamespace
 
-import pytest
-
 from agent import prompt_builder as pb
 from agent.skills_index_delta import stage_skills_index_note
 from agent.turn_context import consume_skills_index_note
