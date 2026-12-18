@@ -538,6 +538,21 @@ class TestSteerInjection:
         assert [m["role"] for m in merged] == ["user", "user"]
         assert merged[-1]["content"] == "next question"
 
+    def test_steer_row_that_lost_its_display_kind_is_never_merged_with_the_next_prompt(self):
+        """A replayed copy of the steer row can lose ``display_kind`` (provider-format replay drops it);
+        its marker still names it a steer. Welding the next prompt onto it stored one plain row,
+        ``[OUT-OF-BAND USER MESSAGE …]\\n<steer>\\n[/OUT-OF-BAND USER MESSAGE]\\n\\n<prompt>``, that every
+        history surface printed wrapper and all."""
+        from session_rules.turns import _merge_consecutive_users
+        from agent.prompt_builder import steer_user_row
+
+        steer = {k: v for k, v in steer_user_row("can you do this soon").items() if k != "display_kind"}
+        before = dict(steer)
+        merged, repairs = _merge_consecutive_users([steer, {"role": "user", "content": "next question"}])
+        assert steer == before
+        assert repairs == 0
+        assert [m["content"] for m in merged] == [before["content"], "next question"]
+
     def test_multimodal_tool_content_untouched_steer_lands_as_user_row(self):
         """Anthropic-style list content on tool results is left untouched —
         the steer is appended as a standalone user message instead of being

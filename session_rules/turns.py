@@ -253,6 +253,30 @@ def steer_display_text(message: Mapping[str, Any]) -> Optional[str]:
         steer_marker_text(sidecar) if isinstance(sidecar, str) else None)
 
 
+def steer_led_text(text: Any) -> Optional[str]:
+    """*text* shown without the steer marker it opens with: the steer's words, then whatever follows the
+    marker (a leftover steer folded in front of the next prompt). None unless *text* opens with a closed marker."""
+    if not isinstance(text, str) or not text.lstrip().startswith(_STEER_MARKER_LEAD):
+        return None
+    words = steer_marker_text(text)
+    if words is None:
+        return None
+    rest = text[text.find(STEER_MARKER_CLOSE) + len(STEER_MARKER_CLOSE):].strip()
+    return f"{words}\n\n{rest}" if rest else words
+
+
+def user_steer_display_text(message: Mapping[str, Any]) -> Optional[str]:
+    """What a user row shows in place of a steer marker, or None to show its content as is.
+
+    A steer row shows its words (``steer_display_text``). A row with no ``display_kind`` whose content opens
+    with the marker shows the steer's words and then the rest: older stores hold a leftover steer welded to
+    the next prompt that way, and a replayed steer row loses its kind. Other display kinds keep their own."""
+    kind = message.get("display_kind")
+    if kind == STEER_DISPLAY_KIND:
+        return steer_display_text(message)
+    return None if kind else steer_led_text(flatten_message_text(message.get("content")))
+
+
 def sidecar_steer_text(message: Mapping[str, Any]) -> Optional[str]:
     """The words of a steer row whose ``content`` holds the turn's prompt, read from its sidecar; None for every
     other row. Such a row shares the prompt's text and timestamp, so the display identity and the replay dedupe
@@ -1668,6 +1692,9 @@ def _merge_consecutive_users(messages: list[dict]) -> tuple[list[dict], int]:
             # A /steer row that ended the previous run is already persisted; merging the next
             # prompt into it would rewrite it in place and re-break replay parity.
             and prev.get("display_kind") != STEER_DISPLAY_KIND
+            # Nor one known only by its marker: a replayed copy loses display_kind, and the merge
+            # would store the steer wrapper welded to the prompt as one plain row.
+            and steer_led_text(prev.get("content")) is None
             # Plain-text only, and never a passive (``observed``) row into an addressed turn: the merged
             # row keeps observed=True, so replay would fold the addressed text into the group context.
             and _plain_text(prev.get("content", "")) and _plain_text(msg.get("content", ""))

@@ -8,7 +8,6 @@ from pathlib import Path
 from typing import Any
 
 from .method_ctx import bind_module
-from agent.prompt_builder import STEER_DISPLAY_KIND
 
 # Discord routing note (gateway/run_inbound.py::discord_triggering_note) persisted as user
 # ``content`` by gateways before the authored-text fix; presentation-only heal for those rows.
@@ -388,10 +387,11 @@ def _history_to_messages(history: list[dict], *, profile_home=None, image_urls: 
             content_text = _DISCORD_TRIGGERING_NOTE_RE.sub(r"\1", content_text)
             # A pre_llm_call veto stores a placeholder; the transcript shows what the user typed.
             content_text = withheld_prompt_text(m) or content_text
-        if role == "user" and m.get("display_kind") == STEER_DISPLAY_KIND:
-            # Mid-turn /steer: show the user's own words, not the model-facing marker wrapper.
-            from session_rules.turns import steer_display_text
-            content_text = steer_display_text(m) or content_text
+        if role == "user":
+            # Mid-turn /steer (or a leftover one an older store welded to the next prompt): show the
+            # user's own words, not the model-facing marker wrapper.
+            from session_rules.turns import user_steer_display_text
+            content_text = user_steer_display_text(m) or content_text
         if role == "tool":
             tc_name, tc_args = tool_call_args.get(m.get("tool_call_id") or "", (None, None))
             name = tc_name or m.get("tool_name") or "tool"
