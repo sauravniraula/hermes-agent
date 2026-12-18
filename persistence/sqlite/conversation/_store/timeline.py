@@ -6,8 +6,8 @@ import re
 from contextlib import contextmanager
 from itertools import takewhile
 from session_rules.turns import (
-    STEER_DISPLAY_KIND, flatten_message_text, project_compaction_message_for_display, steer_marker_text,
-    user_originated_turn_view,
+    STEER_DISPLAY_KIND, flatten_message_text, project_compaction_message_for_display, steer_led_text,
+    steer_marker_text, user_originated_turn_view,
 )
 from persistence.sqlite.conversation._store.compaction_display import display_copy_order_sql, not_a_later_tool_copy_sql
 from persistence.sqlite.conversation._store.messages import (
@@ -51,6 +51,8 @@ def _prompt_preview(db, content, display_kind, summary, display_metadata):
         content = steer_marker_text(flatten_message_text(content))
         if content is None:
             return ""
+    elif not display_kind and (led := steer_led_text(flatten_message_text(content))) is not None:
+        content = led  # a leftover steer an older store welded to the next prompt: words, then the prompt
     if isinstance(content, list):
         content = " ".join(
             part if isinstance(part, str) else part.get("text", "")
