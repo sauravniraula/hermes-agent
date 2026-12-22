@@ -576,6 +576,8 @@ export function ChatSidebar({
   // Seed the badge on mount and re-read it whenever the sockets are rebuilt
   // (a profile/channel switch bumps `version`).
   useEffect(() => {
+    // Async loader fetched from an effect, as in FilesPage and ChatSessionList.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     refreshEffectiveModel()
     return () => {
       modelRequest.current += 1

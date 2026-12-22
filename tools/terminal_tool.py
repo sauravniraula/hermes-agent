@@ -1117,7 +1117,7 @@ from tools.terminal_tool_guards import (
     gateway_lifecycle_block, locked_skill_block, self_repo_block, trailing_amp_background_command,
 )
 from tools.terminal_tool_background import (
-    _AUTO_BACKGROUND_AFTER_NOTE, _YIELDED_NOTE, spawn_background_process, yield_to_background_handler)
+    _AUTO_BACKGROUND_AFTER_NOTE, _YIELDED_NOTE, _wrapper_markers, _yield_kwargs, spawn_background_process)
 from tools.terminal_tool_result import _cwd_fallback_note, finalize_foreground_result
 
 
@@ -1525,19 +1525,6 @@ def _acquire_env(plan: _ExecPlan, task_id: Optional[str]) -> Any:
             _last_activity[eff] = time.time()
         logger.info("%s environment ready for task %s", env_type, eff[:8])
         return new_env
-
-
-def _yield_kwargs(command: str, *, auto_after: Optional[float] = None, **ctx) -> dict:
-    """``env.execute`` kwargs enabling yield-to-background (local backend only): on a user message,
-    and after ``auto_after`` seconds (``tools.auto_background_after``) when set."""
-    handler = yield_to_background_handler(command=command, auto_after=auto_after, **ctx)
-    return {"yield_handler": handler} if handler is not None else {}
-
-
-def _wrapper_markers(env: Any) -> tuple[str, ...]:
-    """The environment's command-wrapper marker strings, for an adopted command's output."""
-    return tuple(m for m in (getattr(env, name, "") for name in (
-        "_pipe_marker", "_cwd_marker", "_cwd_fallback_marker")) if isinstance(m, str) and m)
 
 
 def _run_foreground(

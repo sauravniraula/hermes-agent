@@ -331,6 +331,19 @@ def yield_to_background_handler(
     return _handler
 
 
+def _yield_kwargs(command: str, *, auto_after: Optional[float] = None, **ctx) -> dict:
+    """``env.execute`` kwargs enabling yield-to-background (local backend only): on a user message,
+    and after ``auto_after`` seconds (``tools.auto_background_after``) when set."""
+    handler = yield_to_background_handler(command=command, auto_after=auto_after, **ctx)
+    return {"yield_handler": handler} if handler is not None else {}
+
+
+def _wrapper_markers(env: Any) -> tuple[str, ...]:
+    """The environment's command-wrapper marker strings, for an adopted command's output."""
+    return tuple(m for m in (getattr(env, name, "") for name in (
+        "_pipe_marker", "_cwd_marker", "_cwd_fallback_marker")) if isinstance(m, str) and m)
+
+
 def _stamp_routing_if_gateway(process_registry, session, session_key) -> None:
     """Route the adopted session's completion like a normal notify_on_complete spawn."""
     from gateway.session_context import async_delivery_supported, get_session_env
