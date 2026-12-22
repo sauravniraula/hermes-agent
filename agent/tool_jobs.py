@@ -108,6 +108,7 @@ class ToolJob:
     session_key: str = ""
     task_id: str = ""
     owner_task_id: str = ""
+    untrusted_entry: Optional[str] = None  # first web/browser/MCP entry of a ``tool_call`` batch
     _done: bool = field(default=False, repr=False)
     _lock: threading.Lock = field(default_factory=threading.Lock, repr=False)
 
@@ -122,12 +123,13 @@ def _preview_args(args: Any, limit: int = 160) -> str:
 
 def detach(tool_name: str, args: Any, *, started: float, task_id: str = "") -> ToolJob:
     """Create the job record for a call that is being moved to the background (agent thread)."""
+    from agent.tool_dispatch_helpers import untrusted_bridge_entry
     from gateway.session_context import get_session_env
     job = ToolJob(
         id=f"tooljob_{next(_ids)}_{uuid.uuid4().hex[:6]}", tool=tool_name,
         call_preview=f"{tool_name}({_preview_args(args)})", started=started, detached_at=time.monotonic(),
         session_key=get_session_env("HERMES_SESSION_KEY", "") or "", task_id=task_id or "",
-        owner_task_id=task_id or "")
+        owner_task_id=task_id or "", untrusted_entry=untrusted_bridge_entry(tool_name, args))
     logger.info("tool %s still running after %.1fs; moved to background as %s",
                 tool_name, job.detached_at - started, job.id)
     return job
@@ -148,10 +150,11 @@ def placeholder_result(job: ToolJob) -> str:
     }, ensure_ascii=False)
 
 
-def _result_text(tool_name: str, result: Any) -> str:
+def _result_text(tool_name: str, result: Any, untrusted_source: Optional[str] = None) -> str:
     """The notification payload: capped, secret-redacted, and — for high-risk tools (web, browser,
-    MCP) — wrapped in the same untrusted-data delimiters a normal tool message gets
-    (``make_tool_result_message``), so a late web result cannot inject instructions."""
+    MCP) or a result the tool gateway tagged (*untrusted_source*) — wrapped in the same untrusted-data
+    delimiters a normal tool message gets (``make_tool_result_message``), so a late web result cannot
+    inject instructions."""
     if isinstance(result, str):
         text = result
     else:
@@ -162,12 +165,16 @@ def _result_text(tool_name: str, result: Any) -> str:
     if len(text) > _MAX_RESULT_CHARS:
         cut = len(text) - _MAX_RESULT_CHARS
         text = f"...(first {cut} characters cut)\n" + text[-_MAX_RESULT_CHARS:]
-    from agent.tool_dispatch_helpers import _maybe_wrap_untrusted, _redact_secret_source_content
-    return _maybe_wrap_untrusted(tool_name, _redact_secret_source_content(text))
+    from agent.tool_dispatch_helpers import _is_untrusted_tool, _maybe_wrap_untrusted, _redact_secret_source_content
+    text = _redact_secret_source_content(text)
+    if untrusted_source is None and not _is_untrusted_tool(tool_name):
+        return text
+    return _maybe_wrap_untrusted(untrusted_source or tool_name, text)
 
 
-def complete(job: ToolJob, result: Any, *, is_error: bool = False) -> bool:
-    """Publish *job*'s final result once (worker thread). Returns False when already published."""
+def complete(job: ToolJob, result: Any, *, is_error: bool = False, untrusted_source: Optional[str] = None) -> bool:
+    """Publish *job*'s final result once (worker thread). Returns False when already published.
+    *untrusted_source* is the connector tool the dispatch recorded as untrusted (``DispatchFacts``)."""
     with job._lock:
         if job._done:
             return False
@@ -177,7 +184,7 @@ def complete(job: ToolJob, result: Any, *, is_error: bool = False) -> bool:
         "session_id": job.id,
         "tool": job.tool,
         "command": job.call_preview,
-        "output": _result_text(job.tool, result),
+        "output": _result_text(job.tool, result, untrusted_source or job.untrusted_entry),
         "exit_code": 1 if is_error else 0,
         "duration": round(max(0.0, time.monotonic() - job.started), 1),
         "completed_at": time.time(),
@@ -199,6 +206,7 @@ def complete_from_future(job: ToolJob, future: Any) -> None:
     try:
         managed = future.result()
         result = getattr(managed, "result", managed)
+        untrusted_source = getattr(getattr(managed, "facts", None), "untrusted_source", None)
     except BaseException as exc:  # the worker raised: report it as the job's result
         complete(job, f"Error executing tool '{job.tool}': {exc}", is_error=True)
         return
@@ -207,4 +215,4 @@ def complete_from_future(job: ToolJob, future: Any) -> None:
         is_error = bool(_detect_tool_failure(job.tool, result)[0])
     except Exception:
         is_error = False
-    complete(job, result, is_error=is_error)
+    complete(job, result, is_error=is_error, untrusted_source=untrusted_source)

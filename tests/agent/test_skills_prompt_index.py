@@ -56,7 +56,7 @@ def test_shipped_defaults_agree_on_off():
 
     assert DEFAULT_CONFIG["skills"]["prompt_index"] == "off"
     example = (Path(__file__).resolve().parents[2] / "cli-config.yaml.example").read_text(encoding="utf-8")
-    assert re.findall(r"^  prompt_index:\s*(\S+)", example, re.M) == ["off"]
+    assert re.findall(r"^  prompt_index:\s*(\S+)", example, re.MULTILINE) == ["off"]
 
 
 def test_full_carries_descriptions(home):

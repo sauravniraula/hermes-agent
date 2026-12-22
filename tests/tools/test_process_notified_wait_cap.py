@@ -98,3 +98,17 @@ def test_caller_that_does_not_own_the_completion_keeps_the_requested_wait(tmp_pa
     result, elapsed = _wait(session.id, 2, task_id="owner-a")
     assert result["status"] == "timeout" and elapsed >= 1.9
     assert "Wait capped" not in result["timeout_note"]
+
+
+def test_finite_turn_caps_only_a_wait_its_stop_gate_will_answer(tmp_path, monkeypatch, can_deliver, spawn):
+    """``hermes chat -q``: the stop gate waits only on the calling task's own processes, so another
+    task's process has no completion to promise and keeps the requested wait."""
+    from gateway.session_finite import finite_turn_scope
+    from tools.process_registry_wait_policy import cap_notified_wait
+    _home(tmp_path, monkeypatch, 1)
+    session = spawn("sleep 30", notify=True, task_id="turn-task")
+    session.owner_task_id = "turn-task"
+    with finite_turn_scope(True):
+        assert cap_notified_wait(session.id, 60, "turn-task") == (1, 60)
+        assert cap_notified_wait(session.id, 60, "other-task") is None
+        assert cap_notified_wait(session.id, 60) is None

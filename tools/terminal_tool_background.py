@@ -103,12 +103,14 @@ def _stamp_gateway_routing(proc_session, get_session_env) -> None:
 
 def _spawn(process_registry, *, env, env_type, command, cwd, effective_task_id, task_id,
            session_key, effective_pty, persist_on_release: bool = False, allow_cwd_fallback: bool = False):
+    from tools.user_device.binding import current_process_owner  # health: allow PLC0415 -- breaks circular import with tools.terminal_tool
     # The device environment is shared by a chat and its children, not the owner of their jobs.
     call = current_call.get() if env_type == "device" else None
     if call is not None and call.active:
         task_id = call.owner_task_id
+    owner = current_process_owner() or task_id or effective_task_id
     common = dict(command=command, cwd=cwd, task_id=effective_task_id,
-                  owner_task_id=task_id or effective_task_id, session_key=session_key,
+                  owner_task_id=owner, session_key=session_key,
                   persist_on_release=persist_on_release)
     if env_type == "local":
         return process_registry.spawn_local(
@@ -327,6 +329,19 @@ def yield_to_background_handler(
         }
     _handler.auto_after = auto_after  # type: ignore[attr-defined]  # read by _wait_for_process
     return _handler
+
+
+def _yield_kwargs(command: str, *, auto_after: Optional[float] = None, **ctx) -> dict:
+    """``env.execute`` kwargs enabling yield-to-background (local backend only): on a user message,
+    and after ``auto_after`` seconds (``tools.auto_background_after``) when set."""
+    handler = yield_to_background_handler(command=command, auto_after=auto_after, **ctx)
+    return {"yield_handler": handler} if handler is not None else {}
+
+
+def _wrapper_markers(env: Any) -> tuple[str, ...]:
+    """The environment's command-wrapper marker strings, for an adopted command's output."""
+    return tuple(m for m in (getattr(env, name, "") for name in (
+        "_pipe_marker", "_cwd_marker", "_cwd_fallback_marker")) if isinstance(m, str) and m)
 
 
 def _stamp_routing_if_gateway(process_registry, session, session_key) -> None:
